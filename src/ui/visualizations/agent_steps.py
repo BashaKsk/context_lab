@@ -19,6 +19,7 @@ from src.events.models import (
     RetrievalEvent,
     ToolCallEvent,
 )
+from src.ui.components.timeline import STAGE_NAME
 from src.ui.visualizations.patterns import TITLES
 
 WORKERS = ("documents", "code", "web")
