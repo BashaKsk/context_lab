@@ -86,9 +86,12 @@ Real vector search and reranking have never run, because the models are not down
 
 ### Phase 7: Evaluation
 
-- [ ] Both comparisons run from the page, after showing how many calls to expect.
-- [ ] Every question is listed, and shares come with a range.
-- [ ] At least 10 of the judge's marks are checked by a person.
+Four metrics, like LangSmith's RAG tutorial: correctness, relevance, groundedness and retrieval relevance. Five golden
+questions for each test.
+
+- [x] The RAG test ran once with DeepSeek Flash, started from a script.
+- [ ] Both tests run from the page.
+- [ ] A person has checked the marks.
 - [ ] Results are reported as they come out, also where a simpler method wins.
 
 The judge is DeepSeek Flash too, so it may be kind to its own replies.
@@ -106,7 +109,7 @@ The judge is DeepSeek Flash too, so it may be kind to its own replies.
 1. Run the offline tests again. They passed before the context techniques were cut to five and the map was redrawn.
 2. Open the other pages in a browser. The workspace needs another look too, since the map is new.
 3. Go through the demos in the README with DeepSeek Flash.
-4. Run the quick evaluation, then the full one.
+4. Run both tests on the Evaluation page.
 5. Tick the boxes above.
 
 Steps 1 and 2 cost nothing. Steps 3 and 4 use the DeepSeek balance.

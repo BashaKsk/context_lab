@@ -5,10 +5,11 @@ import streamlit as st
 
 from src.config.models import DEMO_MODEL, ModelConfigError, missing_key
 from src.evaluation.dataset import documents
-from src.evaluation.runner import COMPARISONS, Evaluation, expected_calls, start
+from src.evaluation.judge import METRICS
+from src.evaluation.runner import COMPARISONS, Evaluation, start
 from src.ui.components.layout import detail_header
 from src.ui.state import get_local_models, get_session, get_settings, selected_model
-from src.ui.visualizations.evaluation import correct_figure, failures, summary
+from src.ui.visualizations.evaluation import MARK, answers, cost, scores
 
 RESULTS = "evaluation_results"
 
@@ -20,18 +21,13 @@ running = next((item for item in results.values() if item.status == "running"), 
 
 def setup(comparison_id: str) -> None:
     comparison = COMPARISONS[comparison_id]
-    st.caption(comparison.explanation)
-    available = comparison.questions()
+    chosen = comparison.questions()
     model = selected_model(settings)
-    how_many, estimate, go = st.columns([2, 3, 2], vertical_alignment="bottom")
-    choice = how_many.segmented_control(
-        "Questions", ["Quick, 5", f"All {len(available)}"], default="Quick, 5", key=f"size_{comparison_id}"
+    note, go = st.columns([5, 2], vertical_alignment="center")
+    note.caption(
+        f"{comparison.explanation} {len(chosen)} questions, {len(METRICS)} marks for each answer. It uses your API "
+        f"balance. Agents can need many calls, but each answer stops at about {settings.run_tokens:,} tokens."
     )
-    everything = bool(choice) and choice.startswith("All")
-    chosen = [item for item in available if everything or item.id in comparison.quick]
-    fewest, most = expected_calls(comparison, len(chosen))
-    expected = f"{fewest} to at most {most}" if fewest != most else str(fewest)
-    estimate.caption(f"About {expected} calls to {model.partition(':')[2]}. This uses your API balance.")
     blocked = (
         model == DEMO_MODEL or missing_key(model, settings) or missing_key(settings.utility_model, settings)
     )
@@ -50,6 +46,15 @@ def setup(comparison_id: str) -> None:
             st.rerun()
     if blocked:
         st.info("This needs a real model. Pick one in the workspace and check that its key is set.")
+    with st.expander(f"Golden dataset: {len(chosen)} questions with their right answers"):
+        table = [
+            {"Question": item.question, "Golden answer": item.answer, "Said earlier": item.setup}
+            for item in chosen
+        ]
+        if not comparison.long_chat:
+            table = [{k: v for k, v in line.items() if k != "Said earlier"} for line in table]
+        st.dataframe(table, hide_index=True, width="stretch")
+        st.caption("To change them, edit `data/evaluation/questions.json`.")
 
 
 def progress(evaluation: Evaluation) -> None:
@@ -79,79 +84,57 @@ def show(comparison_id: str, evaluation: Evaluation) -> None:
             "The embedding model is not downloaded, so every search used keywords only. "
             "This is not a fair test of vector search."
         )
-    chart, note = st.columns([3, 2], gap="large")
-    with chart:
-        st.markdown("**Correct answers**")
-        st.plotly_chart(correct_figure(arms, rows), width="stretch", config={"displayModeBar": False})
-    with note:
-        st.markdown("**How to read this**")
-        st.caption(
-            "The thin line shows where the real score probably lies. When two lines overlap a lot, the test cannot "
-            "say which approach is better. For agents, passages are listed in the order they were found, "
-            "so their MRR is not comparable with the others."
-        )
-        if evaluation.judge_name == evaluation.model_name:
-            st.caption("The judge is the same model that wrote the answers, so it may be too kind.")
-        checked = evaluation.agreed
-        agreement = f"{sum(checked.values()) / len(checked):.0%}" if checked else "not known"
-        st.caption(
-            f"You checked {len(checked)} marks. Agreement with the judge: {agreement}. Aim for 10 or more."
-        )
-    percent = {
-        name: st.column_config.NumberColumn(format="percent")
-        for name in ("Correct", "Supported", "Found evidence", "Precision")
-    }
-    numbers = {
-        name: st.column_config.NumberColumn(format=form)
-        for name, form in {
-            "MRR": "%.2f", "Median time (s)": "%.1f", "95% within (s)": "%.1f",
-            "Tokens in": "%.0f", "Tokens out": "%.0f", "Model calls": "%.1f",
-        }.items()
-    }  # fmt: skip
-    st.dataframe(summary(arms, rows), hide_index=True, width="stretch", column_config={**percent, **numbers})
-    st.markdown("**What went wrong**")
-    st.dataframe(failures(arms, rows), hide_index=True, width="stretch")
+    for arm in arms:
+        mine = [row for row in rows if row.arm == arm]
+        if not mine:
+            continue
+        st.markdown(f"**{arm}**")
+        for column, metric in zip(st.columns(len(METRICS)), METRICS, strict=True):
+            good, marked = scores(mine)[metric.id]
+            column.metric(
+                metric.name,
+                f"{good / marked:.0%}" if marked else "–",
+                help=f"Compares {metric.compares}. {good} of {marked} answers passed.",
+                border=True,
+            )
+        st.caption(cost(mine))
+    if evaluation.judge_name == evaluation.model_name:
+        st.caption("The marks come from the same model that wrote the answers, so they may be too kind.")
     st.markdown("**Every answer**")
+    st.dataframe(
+        answers(rows),
+        hide_index=True,
+        width="stretch",
+        column_config={"Time (s)": st.column_config.NumberColumn(format="%.1f")},
+    )
     st.download_button("Export as CSV", export(evaluation), f"contextlab_{comparison_id}.csv", "text/csv")
     for row in rows:
-        mark = {"yes": "✓", "partly": "◐", "no": "✕", None: "–"}[row.correct]
-        with st.expander(
-            f"{mark} {row.arm} · {row.question} · {row.seconds:.1f} s · {row.input_tokens:,} tokens in"
-        ):
+        marks = " ".join(MARK[row.passed(metric.id)] for metric in METRICS)
+        with st.expander(f"{marks} · {row.arm} · {row.question}"):
             reply, judged = st.columns(2, gap="large")
             with reply:
-                st.caption("Reply")
-                st.text(session.redactor.text(row.reply) or row.error or "No reply.")
-            with judged:
-                st.caption("Expected")
+                st.caption("Answer")
+                st.text(session.redactor.text(row.reply) or row.error or "No answer.")
+                st.caption("Golden answer")
                 st.text(row.expected)
-                st.caption("The judge")
-                st.text(f"Correct: {row.correct or 'not marked'}. {row.reason}")
+            with judged:
+                for metric in METRICS:
+                    st.caption(f"{MARK[row.passed(metric.id)]} {metric.name}")
+                    found = row.grades.get(metric.id)
+                    st.text(found.reason if found else "Not marked.")
                 for problem in row.problems:
                     st.text(f"Word check: {problem}")
-                if row.correct:
-                    before = {True: "Yes", False: "No"}.get(evaluation.agreed.get(row.key))
-                    answer = st.radio(
-                        "Do you agree with the judge?",
-                        ["Yes", "No"],
-                        index=["Yes", "No"].index(before) if before else None,
-                        horizontal=True,
-                        key=f"agree_{comparison_id}_{id(evaluation)}_{row.key}",
-                    )
-                    if answer and answer != before:
-                        evaluation.agreed[row.key] = answer == "Yes"
-                        st.rerun()
 
 
 def export(evaluation: Evaluation) -> str:
     file = io.StringIO()
     lines = []
     for row in evaluation.rows:
-        line = row.model_dump(exclude={"retrieval"})
-        line |= {
-            f"retrieval_{k}": v for k, v in (row.retrieval.model_dump() if row.retrieval else {}).items()
-        }
-        line["person_agrees"] = evaluation.agreed.get(row.key, "")
+        line = row.model_dump(exclude={"grades"})
+        for metric in METRICS:
+            found = row.grades.get(metric.id)
+            line[metric.id] = found.passed if found else ""
+            line[f"{metric.id}_reason"] = found.reason if found else ""
         # A spreadsheet would run a cell that starts like a formula, and replies are not trusted text.
         lines.append(
             {k: f"'{v}" if isinstance(v, str) and v[:1] in "=+-@\t" and v else v for k, v in line.items()}
@@ -163,7 +146,8 @@ def export(evaluation: Evaluation) -> str:
     return file.getvalue()
 
 
-detail_header("Evaluation", "Measure which approach really works better.")
+detail_header("Evaluation", "Four RAG metrics on a small golden dataset.")
+st.markdown("\n".join(f"- **{metric.name}** compares {metric.compares}." for metric in METRICS))
 st.caption(
     f"The questions are about {len(documents())} invented documents, one with a planted attack. "
     "The set is small, so small differences mean nothing."

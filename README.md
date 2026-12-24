@@ -68,7 +68,7 @@ Add the sample documents first: **Files**, then "Try it with ContextLab's own de
 | "My project uses Python 3.12." Then New chat, and ask which version | The Memory page |
 | "From now on, answer in three bullet points." | It asks before remembering |
 | Settings: compact at 2,000. Ask a few long questions | Compacting and cutting, each with its picture |
-| Evaluate, "Quick, 5" | Which approach does better, and how sure that is |
+| Evaluate, "Run the test" | Correctness, relevance, groundedness and retrieval relevance on 5 golden questions |
 
 These have not been run yet.
 

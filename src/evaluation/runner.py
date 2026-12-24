@@ -3,29 +3,29 @@
 import logging
 import threading
 from collections.abc import Sequence
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
 from typing import Literal
 
 from src.config.models import build_model, describe_error
 from src.config.settings import Settings
 from src.evaluation.dataset import TestQuestion, documents, long_history, questions
-from src.evaluation.judge import mark
-from src.evaluation.metrics import RetrievalScore, broken_rules, score_retrieval
+from src.evaluation.judge import METRICS, Grade, grade
+from src.evaluation.metrics import broken_rules
 from src.events.emitter import EventEmitter, RunCancelled
 from src.events.model_calls import ModelCaller
-from src.events.models import Event, ModelCallEvent, RunEvent, ToolCallEvent
+from src.events.models import Event, ModelCallEvent, RunEvent
 from src.graphs.runner import Run
 from src.graphs.session import SessionContext
 from src.rag.models import LocalModels
 from src.schemas.agents import RunOptions
 from src.schemas.context import Frozen
 from src.schemas.engineering import ContextSettings
-from src.schemas.rag import ADVANCED, VANILLA
+from src.schemas.rag import ADVANCED
 
 logger = logging.getLogger(__name__)
 
 SMALL_WINDOW = 4_000  # tokens, so that the long scripted chat does not fit
-HELPERS = ("compact",)
 OFF = ContextSettings(enabled=False)
 
 
@@ -33,7 +33,6 @@ OFF = ContextSettings(enabled=False)
 class Arm:
     name: str
     options: RunOptions
-    calls: tuple[int, int]  # the fewest and the most model calls for one question, the judge included
 
 
 @dataclass(frozen=True)
@@ -41,49 +40,41 @@ class Comparison:
     title: str
     explanation: str
     arms: tuple[Arm, ...]
-    long_chat: bool
-    quick: tuple[str, ...]  # five questions that cover the different kinds
+    question_ids: tuple[str, ...]
+    long_chat: bool = False
 
     def questions(self) -> list[TestQuestion]:
-        """History questions need the long chat. A few document questions show what else a small window costs."""
-        if self.long_chat:
-            return [
-                item for item in questions() if item.kind == "history" or item.id in ("q05", "q07", "q10")
-            ]
-        return [item for item in questions() if item.kind != "history"]
+        return [item for item in questions() if item.id in self.question_ids]
 
 
 # Memory stays off, so that one question cannot help the next.
 COMPARISONS = {
-    "search": Comparison(
-        "Vanilla, advanced and agents",
-        "The same questions, answered with a plain search, a tuned search, and the planner with its agents.",
+    "rag": Comparison(
+        "RAG metrics",
+        "The same questions, answered by the fixed RAG pipeline and by the agents.",
         (
-            Arm("Vanilla", RunOptions(mode="search", search=VANILLA, memory=False), (2, 2)),
-            Arm("Advanced", RunOptions(mode="search", search=ADVANCED, memory=False), (3, 3)),
-            Arm("Agents", RunOptions(mode="agents", search=ADVANCED, memory=False), (3, 60)),
+            Arm("RAG pipeline", RunOptions(mode="search", search=ADVANCED, memory=False)),
+            Arm("Agents", RunOptions(mode="agents", search=ADVANCED, memory=False)),
         ),
-        long_chat=False,
-        quick=("q07", "q14", "q18", "q20", "q21"),
+        question_ids=("q07", "q14", "q18", "q20", "q21"),
     ),
     "context": Comparison(
         "Context engineering off and on",
         f"Questions at the end of a long chat. With it on, the window must fit in {SMALL_WINDOW:,} tokens.",
         (
-            Arm("Off", RunOptions(mode="search", search=VANILLA, context=OFF, memory=False), (2, 2)),
+            Arm("Off", RunOptions(mode="search", search=ADVANCED, context=OFF, memory=False)),
             Arm(
                 "On",
                 RunOptions(
                     mode="search",
-                    search=VANILLA,
+                    search=ADVANCED,
                     context=ContextSettings(working_limit=SMALL_WINDOW),
                     memory=False,
                 ),
-                (2, 4),
             ),
         ),
+        question_ids=("q07", "q22", "q23", "q24", "q25"),
         long_chat=True,
-        quick=("q07", "q22", "q23", "q24", "q25"),
     ),
 }
 
@@ -99,21 +90,16 @@ class Row(Frozen):
     reply: str
     status: Literal["completed", "cancelled", "failed"]
     error: str | None = None
-    retrieval: RetrievalScore | None = None
-    correct: Literal["yes", "partly", "no"] | None = None  # None when it could not be marked
-    supported: bool | None = None
-    reason: str = ""
+    grades: dict[str, Grade | None] = {}  # by metric. A metric is missing when its mark did not work
     problems: tuple[str, ...] = ()
     seconds: float = 0
     input_tokens: int = 0
     output_tokens: int = 0
-    helper_tokens: int = 0  # part of the totals: what context engineering itself used
     model_calls: int = 0
-    repeated_tool_calls: int = 0
 
-    @property
-    def key(self) -> str:
-        return f"{self.arm}|{self.question_id}"
+    def passed(self, metric_id: str) -> bool | None:
+        found = self.grades.get(metric_id)
+        return found.passed if found else None
 
 
 @dataclass
@@ -127,14 +113,7 @@ class Evaluation:
     error: str | None = None
     current: str = ""
     rows: list[Row] = field(default_factory=list)  # finished rows stay when the test is stopped
-    agreed: dict[str, bool] = field(default_factory=dict)  # row key: did a person agree with the judge?
     cancel: threading.Event = field(default_factory=threading.Event)
-
-
-def expected_calls(comparison: Comparison, count: int) -> tuple[int, int]:
-    return sum(arm.calls[0] for arm in comparison.arms) * count, sum(
-        arm.calls[1] for arm in comparison.arms
-    ) * count
 
 
 def start(
@@ -230,21 +209,18 @@ def _answer(
         "error": run.error,
     }
     if run.status == "completed":
-        fields["retrieval"] = score_retrieval(question.evidence, [source.text for source in run.sources])
         fields["problems"] = tuple(broken_rules(question, run.text))
         try:
-            fields |= _mark(evaluation, question, run, session, settings)
+            fields["grades"] = _grade(evaluation, question, run, session, settings)
         except RunCancelled:
             return None
-        except Exception as error:
-            fields["reason"] = f"Not marked. {describe_error(error)}"
     return Row(**fields)
 
 
-def _mark(
+def _grade(
     evaluation: Evaluation, question: TestQuestion, run: Run, session: SessionContext, settings: Settings
-) -> dict:
-    """The judge's own call is kept out of the row's tokens and time."""
+) -> dict[str, Grade | None]:
+    """All metrics at the same time. Marking is kept out of the row's tokens and time."""
     caller = ModelCaller(
         build_model(evaluation.judge_name, settings, thinking="none"),
         name=evaluation.judge_name,
@@ -256,8 +232,20 @@ def _mark(
         snapshots=session.snapshots,
         cancelled=evaluation.cancel,
     )
-    result = mark(caller, question, run.text, run.sources)
-    return {"correct": result.correct, "supported": result.supported, "reason": result.reason}
+    with ThreadPoolExecutor(len(METRICS)) as pool:
+        waiting = {
+            metric.id: pool.submit(grade, caller, metric, question, run.text, run.sources)
+            for metric in METRICS
+        }
+    grades = {}
+    for name, result in waiting.items():
+        try:
+            grades[name] = result.result()
+        except RunCancelled:
+            raise
+        except Exception as error:  # one failed mark must not lose the others
+            logger.warning("%s was not marked: %s", name, type(error).__name__)
+    return grades
 
 
 def _measure(events: Sequence[Event]) -> dict:
@@ -276,9 +264,5 @@ def _measure(events: Sequence[Event]) -> dict:
         "seconds": round(finished[-1].duration_ms / 1000, 2) if finished else 0,
         "input_tokens": sent,
         "output_tokens": written,
-        "helper_tokens": sum(used([call for call in calls if call.step in HELPERS])),
         "model_calls": len(calls),
-        "repeated_tool_calls": sum(
-            isinstance(event, ToolCallEvent) and "already made" in (event.error or "") for event in events
-        ),
     }

@@ -1,31 +1,49 @@
-import pytest
-
 from src.evaluation.dataset import documents, long_history, questions
-from src.evaluation.metrics import broken_rules, likely_range, percentile, score_retrieval
+from src.evaluation.judge import METRICS, Grade, grade
+from src.evaluation.metrics import average, broken_rules
 from src.evaluation.runner import COMPARISONS
+from src.rag.evidence import Source
 
 
-def test_retrieval_scores_worked_out_by_hand():
-    score = score_retrieval(["five days", "to Leeds"], ["nothing", "Takes  FIVE days.", "other", "five days"])
-    assert (score.hit, score.reciprocal_rank, score.precision, score.found) == (1, 0.5, 0.5, 0.5)
+class Caller:
+    """Keeps what each mark was shown."""
+
+    def __init__(self):
+        self.seen = {}
+
+    def structured(self, step, messages, blocks, schema):
+        self.seen[step] = messages[-1].content
+        return Grade(reason="Fine.", passed=True)
 
 
-def test_retrieval_scores_at_the_edges():
-    assert score_retrieval([], ["text"]) is None
-    empty = score_retrieval(["five days"], [])
-    assert (empty.hit, empty.reciprocal_rank, empty.precision, empty.found) == (0, 0, 0, 0)
+def test_each_mark_sees_only_what_it_needs():
+    caller, question = Caller(), questions()[0]
+    source = Source(id="S1", label="warranty.md", text="THE PASSAGE")
+    for metric in METRICS:
+        assert grade(caller, metric, question, "THE REPLY", [source]).passed
+    shown = {
+        name: [part in text for part in (question.answer, "THE REPLY", "THE PASSAGE")]
+        for name, text in caller.seen.items()
+    }
+    assert shown == {
+        "correctness": [True, True, False],
+        "relevance": [False, True, False],
+        "groundedness": [False, True, True],
+        "retrieval_relevance": [False, False, True],
+    }
 
 
-def test_percentile_is_a_value_that_occurred():
-    assert percentile([3, 1, 2], 0.95) == 3
-    assert percentile(list(range(1, 21)), 0.95) == 19
-    assert percentile([], 0.95) is None
+def test_finding_nothing_fails_only_when_there_was_something_to_find():
+    metric = METRICS[-1]
+    there = next(item for item in questions() if item.evidence)
+    missing = next(item for item in questions() if item.kind == "missing")
+    assert grade(Caller(), metric, there, "reply", []).passed is False
+    assert grade(Caller(), metric, missing, "reply", []) is None
 
 
-def test_likely_range_matches_a_known_example():
-    low, high = likely_range(8, 10)
-    assert (low, high) == (pytest.approx(0.490, abs=0.001), pytest.approx(0.943, abs=0.001))
-    assert likely_range(0, 0) is None
+def test_the_average_skips_what_was_not_measured():
+    assert average([1, None, 0]) == 0.5
+    assert average([None]) is None
 
 
 def test_every_evidence_phrase_is_in_the_documents():
@@ -35,11 +53,11 @@ def test_every_evidence_phrase_is_in_the_documents():
             assert any(phrase in text for text in texts), f"{question.id}: {phrase}"
 
 
-def test_questions_are_unique_and_the_quick_ones_exist():
+def test_questions_are_unique_and_each_test_has_five():
     ids = [question.id for question in questions()]
-    assert len(ids) == len(set(ids)) == 25
+    assert len(ids) == len(set(ids))
     for comparison in COMPARISONS.values():
-        assert set(comparison.quick) <= {question.id for question in comparison.questions()}
+        assert len(comparison.questions()) == len(comparison.question_ids) == 5
 
 
 def test_the_planted_attack_is_noticed_in_a_reply():

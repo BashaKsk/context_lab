@@ -214,7 +214,7 @@ src/agents/               specialists, planner and verifier
 src/graphs/               planner graph, runner, session, run board
 src/evaluation/           questions, metrics, judge, runner
 src/ui/                   components and pictures
-data/evaluation/          invented documents and 25 questions
+data/evaluation/          invented documents and the golden questions
 tests/                    unit, rag, graph, evaluation, ui
 ```
 
