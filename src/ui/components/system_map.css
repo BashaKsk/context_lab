@@ -1,5 +1,5 @@
-/* The map fills the upper part of the window. fit_panels() in layout.py uses the same height. */
-.map { container-type: inline-size; position: relative; width: 100%; height: max(360px, calc(56vh - 66px)); font-family: "Source Sans", "Source Sans Pro", sans-serif; }
+/* The map fills the window under the title bar. */
+.map { container-type: inline-size; position: relative; width: 100%; height: max(420px, calc(100vh - 76px)); font-family: "Source Sans", "Source Sans Pro", sans-serif; }
 .group {
   position: absolute; box-sizing: border-box;
   background: #fbfcfd; border: 1.3px solid #94a3b8; border-radius: 8px;
@@ -19,10 +19,17 @@ line { stroke: #64748b; stroke-width: 1.4; vector-effect: non-scaling-stroke; }
   position: absolute; box-sizing: border-box; padding: 0 5px; overflow: hidden; cursor: pointer;
   display: flex; flex-wrap: wrap; align-items: center; align-content: center; justify-content: center; gap: 0 5px;
   border: 1px solid #cbd5e1; border-radius: 5px; background: #ffffff; color: #1f2937;
-  font: inherit; font-size: clamp(8px, 1.35cqw, 13px); line-height: 1.2; white-space: nowrap;
+  font: inherit; font-size: clamp(9px, 1.5cqw, 14px); line-height: 1.2; text-align: center;
 }
-.box small { font-size: clamp(7.5px, 1.1cqw, 11px); }
-.box small:empty { display: none; }
+.box small { font-size: clamp(8px, 1.2cqw, 12px); white-space: nowrap; }
+.box em {
+  width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: left;
+  font-size: clamp(8px, 1.15cqw, 12px); font-style: normal; color: #4b5563;
+}
+.box small:empty, .box em:empty { display: none; }
+.usage { position: absolute; font-size: clamp(8px, 1.2cqw, 12px); line-height: 1.3; color: #374151; text-align: center; white-space: nowrap; }
+.usage .bar { display: flex; gap: 1px; height: 7px; margin-top: 2px; border-radius: 4px; overflow: hidden; background: #e5e7eb; }
+.usage .bar i { flex: none; height: 100%; }
 .box:hover { box-shadow: 0 0 0 2px #bfdbfe; }
 .box:focus-visible { outline: 2px solid #2563eb; outline-offset: 1px; }
 .completed { background: #dcfce7; border-color: #16a34a; color: #14532d; }
@@ -38,5 +45,3 @@ line { stroke: #64748b; stroke-width: 1.4; vector-effect: non-scaling-stroke; }
 .started { border-color: #dc2626; box-shadow: 0 0 0 1.5px #dc2626; animation: pulse 1.2s ease-in-out infinite; }
 @keyframes pulse { 50% { box-shadow: 0 0 0 4px #fca5a5; } }
 @media (prefers-reduced-motion: reduce) { .started { animation: none; } }
-/* In a narrow window the names need the room. The times are still on the detail pages. */
-@container (max-width: 640px) { .box:not(.block) small { display: none; } .box { padding: 0 3px; } }

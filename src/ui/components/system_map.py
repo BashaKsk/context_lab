@@ -15,9 +15,10 @@ _component = st.components.v2.component(
 )
 
 
-def render_system_map(events: Sequence[Event]) -> None:
+def render_system_map(events: Sequence[Event], limit: int) -> None:
+    """`limit` is where compacting starts. The context window is measured against it."""
     result = _component(
-        key="system_map", data=map_data(events), height="content", on_open_change=lambda: None
+        key="system_map", data=map_data(events, limit), height="content", on_open_change=lambda: None
     )
     if result.open and (page := page_for(result.open)):
         st.switch_page(page)

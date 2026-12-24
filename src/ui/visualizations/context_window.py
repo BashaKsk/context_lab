@@ -18,6 +18,11 @@ CATEGORY_STYLE: dict[ContextCategory, tuple[str, str]] = {
 }
 
 
+def short(tokens: int) -> str:
+    """16000 -> 16K, 1250 -> 1.2K, 114 -> 114"""
+    return f"{tokens / 1_000:.1f}".removesuffix(".0") + "K" if tokens >= 1_000 else str(tokens)
+
+
 def context_window_figure(split: Sequence[CategoryTokens]) -> go.Figure:
     figure = go.Figure()
     for item in split:

@@ -37,28 +37,17 @@ def render_operation(
         )
 
 
-def render_changes(events: Sequence[Event], snapshots: SnapshotStore) -> None:
-    """The short list for the workspace: only what really changed something."""
-    done = [event for event in operations(events) if event.status == "completed"]
-    for event in reversed(done[-8:]):
-        with st.container(border=True):
-            render_operation(event, snapshots)
-    if not done:
-        checked = bool(operations(events))
-        st.caption("Every step was checked, and none had to change anything." if checked else "Nothing yet.")
-
-
 def context_settings_form(session: SessionContext) -> None:
     current = session.context
     with st.form("context_settings"):
         enabled = st.toggle("Context engineering", current.enabled)
         limit = st.number_input(
-            "Working limit (tokens)",
+            "Compact at (tokens)",
             2_000,
             200_000,
             current.working_limit,
             step=1_000,
-            help="A teaching limit, so that something happens on screen. The model accepts far more.",
+            help="Above this, older and longer items are shortened. It is a teaching limit: the model accepts far more.",
         )
         names = {str(pattern): TITLES[pattern] for pattern in SWITCHABLE}
         running = st.multiselect(

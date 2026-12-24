@@ -1,4 +1,4 @@
-"""One full screen: the chat along the right side, and the live map and context window to its left."""
+"""One full screen: the chat along the right side, and the live map with the context window to its left."""
 
 import streamlit as st
 
@@ -6,13 +6,11 @@ from src.config.models import ModelConfigError
 from src.graphs.runner import RunInProgress
 from src.ui.components.approvals import render_approvals
 from src.ui.components.chat import render_chat
-from src.ui.components.context_panel import render_context_summary
 from src.ui.components.layout import fit_panels, live, top_bar
-from src.ui.components.operations import render_changes
 from src.ui.components.system_map import render_system_map
 from src.ui.state import get_session, get_settings, selected_model
 
-PANEL_HEIGHT = 300  # a starting size: fit_panels() fits the panels to the window
+PANEL_HEIGHT = 300  # a starting size: fit_panels() fits the chat to the window
 
 settings = get_settings()
 session = get_session(settings)
@@ -24,24 +22,13 @@ def latest_events():
 
 
 def system_map() -> None:
-    render_system_map(latest_events())
+    render_system_map(latest_events(), session.context.working_limit)
 
 
 def chat() -> None:
     with st.container(height=PANEL_HEIGHT, autoscroll=True, key="panel_chat"):
         render_chat(session.runs.runs(session.conversation_id), session.redactor)
         render_approvals(session)
-
-
-def context() -> None:
-    with st.container(height=PANEL_HEIGHT, key="panel_context"):
-        events = latest_events()
-        used, changed = st.columns(2, gap="medium")
-        with used:
-            render_context_summary(events, session)
-        with changed:
-            st.markdown("**What was changed to make it fit**")
-            render_changes(events, session.snapshots)
 
 
 def section(title: str, page: str) -> None:
@@ -75,8 +62,6 @@ everything, chat_column = st.columns([5, 2], gap="small")
 with everything:
     top_bar(session, settings)
     live(system_map, session, settings)
-    section("Context", "pages/context_inspector.py")
-    live(context, session, settings)
 with chat_column:
     section("Chat", "pages/memory_inspector.py")
     live(chat, session, settings)

@@ -34,7 +34,7 @@ def text(app):
 
 def test_workspace_opens_empty(app):
     assert not app.exception
-    assert "Ask something to see what the model receives" in text(app)
+    assert "Ask something below" in text(app)
 
 
 def test_a_question_fills_the_workspace(app):
@@ -43,7 +43,6 @@ def test_a_question_fills_the_workspace(app):
     assert not app.exception
     assert "hello there" in text(app)
     assert "scripted reply" in text(app)
-    assert "Last model call: answer" in text(app)
     assert len(app.chat_input) == 1
 
 
@@ -110,9 +109,3 @@ def test_images_in_replies_are_not_loaded():
     assert (
         without_images("a ![x](https://example.com/?q=chat) b") == r"a \![x](https://example.com/?q=chat) b"
     )
-
-
-def test_compact_at_changes_the_working_limit(app):
-    next(box for box in app.selectbox if box.label == "Compact at").set_value(8_000).run()
-    assert not app.exception
-    assert app.session_state[SESSION].context.working_limit == 8_000

@@ -22,25 +22,19 @@ def compact_page() -> None:
 
 
 def fit_panels() -> None:
-    """The chat takes the full height of the window. The other panels fill the space under the map."""
+    """The chat takes the full height of the window. The map's height is set in system_map.css."""
     st.html(
         "<style>"
         ".stMainBlockContainer .stVerticalBlock{gap:.5rem}"
-        "[class*='st-key-panel_'],div:has(>[class*='st-key-panel_'])"
-        # What the map leaves free. Its own height is set in system_map.css.
-        "{height:max(170px,calc(100vh - max(360px,56vh - 66px) - 125px))!important}"
         ".st-key-panel_chat,div:has(>.st-key-panel_chat){height:max(300px,calc(100vh - 124px))!important}"
-        # Streamlit fixes the height through the flex size, which would win over the rules above.
-        "div:has(>[class*='st-key-panel_']){flex:0 0 auto!important}"
+        # Streamlit fixes the height through the flex size, which would win over the rule above.
+        "div:has(>.st-key-panel_chat){flex:0 0 auto!important}"
         # A narrow window has no room for the name and the icons, so the button labels stay readable.
         "@media(max-width:1100px){.stColumn:has(.st-key-app_title):not(:has(.stColumn)),"
         ".st-key-top_bar button [data-testid=stIconMaterial],"
         ".st-key-top_bar button span:has(>[data-testid=stIconMaterial]){display:none}"
         ".st-key-top_bar button *{gap:0;margin:0}"
-        ".st-key-top_bar button,.st-key-top_bar button p{padding:.1rem;font-size:12.5px}"
-        ".st-key-panel_context .stColumn{min-width:100%}"
-        ".st-key-panel_context .stHorizontalBlock{flex-wrap:wrap}"
-        ".st-key-panel_context .stColumn .stColumn{min-width:0}}"
+        ".st-key-top_bar button,.st-key-top_bar button p{padding:.1rem;font-size:12.5px}}"
         "</style>"
     )
 

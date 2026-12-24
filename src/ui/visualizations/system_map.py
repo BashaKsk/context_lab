@@ -24,8 +24,8 @@ from src.events.models import (
     ToolCallEvent,
 )
 from src.schemas.context import ContextCategory
-from src.ui.visualizations.context_usage import short
-from src.ui.visualizations.context_window import CATEGORY_STYLE
+from src.schemas.engineering import ContextSettings
+from src.ui.visualizations.context_window import CATEGORY_STYLE, short
 
 AGENTS_PAGE = "pages/agent_graph.py"
 RETRIEVAL_PAGE = "pages/knowledge_base.py"
@@ -68,6 +68,7 @@ class BoxState:
     state: State
     note: str = ""
     detail: str = ""  # shown on hover
+    items: str = ""  # what is inside, for the blocks of the context window
 
 
 USER = Box("user", "User", "You.")
@@ -119,6 +120,9 @@ WINDOW = {
     ContextCategory.RETRIEVED: "Documents",
     ContextCategory.MEMORIES: "Memories",
 }
+FREE = Box(
+    "window_free", "Free space", "Room left before older and longer items are shortened.", CONTEXT_PAGE
+)
 
 # Which boxes an event lights up.
 PATTERN_BOXES: dict[PatternName, tuple[str, ...]] = {
@@ -159,7 +163,8 @@ TOOL_BOXES = {
 
 # Layout, in chart units. y grows downward.
 WIDTH, HEIGHT = 1000, 400
-_TITLE = 24  # room for a group's title
+_TITLE = 20  # room for a group's title
+_USAGE = 24  # room for the bar that shows how full the window is
 GROUPS = (
     Group("Harness", 205, 0, 385, 158),
     Group("Tools", 0, 172, 162, 228, TOOLS),
@@ -180,17 +185,18 @@ def _stack(group: Group) -> list[PlacedBox]:
 
 
 def _window(group: Group) -> list[PlacedBox]:
-    step = (group.height - _TITLE - 4) / len(WINDOW)
-    return [
-        PlacedBox(
+    top = group.y + _TITLE + _USAGE
+    step = (group.height - _TITLE - _USAGE - 3) / (len(WINDOW) + 1)
+    blocks = [
+        (
             Box(f"window_{category}", label, "Part of the newest model call.", CONTEXT_PAGE),
-            group.x + 8,
-            group.y + _TITLE + index * step,
-            group.width - 16,
-            step - 4,
             CATEGORY_STYLE[category][1],
         )
-        for index, (category, label) in enumerate(WINDOW.items())
+        for category, label in WINDOW.items()
+    ]
+    return [
+        PlacedBox(box, group.x + 8, top + index * step, group.width - 16, step - 3, color)
+        for index, (box, color) in enumerate([*blocks, (FREE, "#cbd5e1")])
     ]
 
 
@@ -249,6 +255,9 @@ def _duration(ms: float) -> str:
 def _note(box_id: str, event: Event, times: int) -> str:
     if event.status == "started":
         return "●"
+    if isinstance(event, ContextOperationEvent) and event.status == "completed":
+        saved = event.tokens_before.value - event.tokens_after.value
+        return f"−{short(saved)} tokens" if saved > 0 else "✓"
     if box_id == "short_term":
         return f"✓ {times}×"
     mark = {"completed": "✓", "failed": "✕", "cancelled": "■", "skipped": "–"}[event.status]
@@ -256,12 +265,14 @@ def _note(box_id: str, event: Event, times: int) -> str:
     return f"{mark} {_duration(event.duration_ms)}" if timed else mark
 
 
-def map_states(events: Sequence[Event]) -> dict[str, BoxState]:
+def map_states(events: Sequence[Event], limit: int = ContextSettings().working_limit) -> dict[str, BoxState]:
     """The state of every box, worked out only from recorded events."""
     states = {placed.box.id: BoxState("ready") for placed in BOXES}
     times: dict[str, int] = {}
     for event in events:
         for box_id in boxes_for(event):
+            if event.status == "skipped" and states[box_id].state == "completed":
+                continue  # it did run earlier for this question
             if event.status != "started":
                 times[box_id] = times.get(box_id, 0) + 1
             detail = getattr(event, "explanation", "")
@@ -269,23 +280,49 @@ def map_states(events: Sequence[Event]) -> dict[str, BoxState]:
                 states[box_id] = BoxState("completed")
             else:
                 states[box_id] = BoxState(event.status, _note(box_id, event, times.get(box_id, 0)), detail)
-    states.update(_window_states(events))
+    states.update(_window_states(_window_call(events), limit))
     return states
 
 
-def _window_states(events: Sequence[Event]) -> dict[str, BoxState]:
-    """What the newest call of an agent or of the answer received. Small helper calls are left out."""
-    calls = [event for event in events if isinstance(event, ModelCallEvent) and event.role != "utility"]
-    if not calls:
-        return {}
-    call = calls[-1]
-    result = {}
-    for item in call.input_split:
+def _window_call(events: Sequence[Event]) -> ModelCallEvent | None:
+    """The newest call of an agent or of the answer. Small helper calls are left out."""
+    calls = (item for item in reversed(events) if isinstance(item, ModelCallEvent) and item.role != "utility")
+    return next(calls, None)
+
+
+def _window_states(call: ModelCallEvent | None, limit: int) -> dict[str, BoxState]:
+    """What that call received, block by block, and the room that was left."""
+    used = call.input_tokens.value if call else 0
+    result = {FREE.id: BoxState("ready", _amount(max(0, limit - used), limit))}
+    for item in call.input_split if call else ():
         if item.tokens.value:
             labels = [block.label for block in call.context.blocks if block.category == item.category]
             state = "started" if call.status == "started" else "completed"
-            result[f"window_{item.category}"] = BoxState(state, short(item.tokens.value), "\n".join(labels))
+            result[f"window_{item.category}"] = BoxState(
+                state, _amount(item.tokens.value, limit), "\n".join(labels), ", ".join(labels)
+            )
     return result
+
+
+def _amount(tokens: int, limit: int) -> str:
+    return f"{short(tokens)} · {tokens / limit:.0%}" if tokens >= limit / 100 else f"{short(tokens)} · <1%"
+
+
+def _usage(call: ModelCallEvent | None, limit: int) -> dict:
+    """The bar above the blocks. Over the limit it shows shares of what was sent, so it never overflows."""
+    group, used = GROUPS[-1], call.input_tokens.value if call else 0
+    about = "" if call is None or call.usage else "~"
+    return {
+        "x": group.x + 8,
+        "y": group.y + _TITLE,
+        "width": group.width - 16,
+        "height": _USAGE - 3,
+        "text": f"{used / limit:.0%} used · {about}{short(used)} / {short(limit)}",
+        "parts": [
+            {"color": CATEGORY_STYLE[item.category][1], "share": item.tokens.value / max(used, limit)}
+            for item in (call.input_split if call else ())
+        ],
+    }
 
 
 def _lines() -> list[dict]:
@@ -319,10 +356,11 @@ def page_for(box_id: str) -> str | None:
     return placed.box.page if placed else None
 
 
-def map_data(events: Sequence[Event]) -> dict:
+def map_data(events: Sequence[Event], limit: int = ContextSettings().working_limit) -> dict:
     """Everything the browser needs to draw the map."""
-    states = map_states(events)
+    states = map_states(events, limit)
     return {
+        "usage": _usage(_window_call(events), limit),
         "width": WIDTH,
         "height": HEIGHT,
         "groups": [
@@ -343,6 +381,7 @@ def map_data(events: Sequence[Event]) -> dict:
                 "state": states[placed.box.id].state,
                 "note": states[placed.box.id].note,
                 "detail": states[placed.box.id].detail,
+                "items": states[placed.box.id].items,
             }
             for placed in BOXES
         ],

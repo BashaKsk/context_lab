@@ -39,8 +39,8 @@ Real answers use your DeepSeek balance. Agents use several calls per question.
 
 - **Top left:** the design: user, harness, context window, model, response, and the tools, hooks, data and memory they
   use. A red frame means in use now, green means it ran. Click a box for its page.
-- **Lower left:** how full the context window is, what fills it, where compacting starts, and what was changed to make it
-  fit. The full timeline is on its own page, linked from the Agents page.
+- **Context window, inside the design:** how full it is, what fills it and the space left. Set where compacting starts
+  under Settings. The full timeline is on its own page, linked from the Agents page.
 - **Right side, full height:** the chat, and questions that need your yes.
 - **Settings:** agents or a fixed search, memory, and a switch for each of the five context techniques.
 
@@ -57,7 +57,7 @@ Add the sample documents first: **Files**, then "Try it with ContextLab's own de
 | "Explain how github.com/owner/name is organised" | A question for your yes, then the download |
 | "My project uses Python 3.12." Then New chat, and ask which version | The Memory page |
 | "From now on, answer in three bullet points." | It asks before remembering |
-| Settings: working limit 2,000. Ask a few long questions | Compacting and cutting, each with its picture |
+| Settings: compact at 2,000. Ask a few long questions | Compacting and cutting, each with its picture |
 | Evaluate, "Quick, 5" | Which approach does better, and how sure that is |
 
 These have not been run yet.

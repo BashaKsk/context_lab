@@ -37,6 +37,13 @@ function build(map, data, open) {
     map.append(head);
   }
 
+  const usage = document.createElement("div");
+  usage.className = "usage";
+  const bar = document.createElement("div");
+  bar.className = "bar";
+  usage.append(document.createElement("span"), bar);
+  place(usage, data.usage);
+
   for (const box of data.boxes) {
     const button = document.createElement("button");
     button.type = "button";
@@ -44,7 +51,7 @@ function build(map, data, open) {
     if (box.color) button.style.setProperty("--block", box.color);
     const label = document.createElement("span");
     label.textContent = box.label;
-    button.append(label, document.createElement("small"));
+    button.append(label, document.createElement("small"), document.createElement("em"));
     button.onclick = () => open(box.id);
     place(button, box);
   }
@@ -53,10 +60,20 @@ function build(map, data, open) {
 export default function ({ parentElement, data, setTriggerValue }) {
   const map = parentElement.querySelector(".map");
   if (!map.childElementCount) build(map, data, (id) => setTriggerValue("open", id));
+  map.querySelector(".usage span").textContent = data.usage.text;
+  map.querySelector(".usage .bar").replaceChildren(
+    ...data.usage.parts.map(({ color, share }) => {
+      const part = document.createElement("i");
+      part.style.width = `${share * 100}%`;
+      part.style.background = color;
+      return part;
+    }),
+  );
   for (const box of data.boxes) {
     const button = map.querySelector(`[data-id="${box.id}"]`);
     button.className = `box ${box.color ? "block " : ""}${box.state}`;
     button.querySelector("small").textContent = box.note;
+    button.querySelector("em").textContent = box.items;
     button.title = [box.help, box.detail, "Click for details."].filter(Boolean).join("\n");
   }
 }
