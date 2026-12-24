@@ -1,9 +1,9 @@
 # ContextLab
 
-Watch AI agents work. One screen shows the system design, the context window, the timeline and the chat, and each part
+Watch AI agents work. One screen shows the system design, the context window and the chat, and each part
 lights up as it really runs.
 
-> **Status:** every phase is written and all 158 offline tests pass. The agents have not been tried with a real model yet.
+> **Status:** every phase is written and all 163 offline tests pass. The agents have not been tried with a real model yet.
 > [What is checked and what is not](docs/IMPLEMENTATION_PLAN.md)
 
 ## Start it
@@ -37,8 +37,8 @@ Real answers use your DeepSeek balance. Agents use several calls per question.
 ## The screen
 
 - **Top left:** the design. Boxes light up as they run. Click one for its page.
-- **Lower left:** what fills the context window, and what was changed to make it fit.
-- **Next to it:** the timeline.
+- **Lower left:** how full the context window is, what fills it, where compacting starts, and what was changed to make it
+  fit. The full timeline is on its own page, linked from the Agents page.
 - **Right side, full height:** the chat, and questions that need your yes.
 - **Settings:** agents or a fixed search, memory, and a switch for every context step.
 

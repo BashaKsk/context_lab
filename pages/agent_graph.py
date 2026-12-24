@@ -119,4 +119,5 @@ def tools(events) -> None:
 
 
 detail_header("Agents", "Which steps run, who did what, and why the work went that way.")
+st.page_link("pages/timeline.py", label="See every recorded event in order", icon=":material/list:")
 live(body, session, settings)

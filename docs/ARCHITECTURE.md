@@ -35,7 +35,7 @@ flowchart TB
   subgraph UI["Streamlit page"]
     MAP[Live system map]
     CTX[Context window]
-    TL[Timeline]
+    TL[Timeline page]
     CHAT[Chat column<br/>and approvals]
   end
   subgraph SESSION["SessionContext, one per browser session"]
@@ -85,7 +85,7 @@ Only the UI layer may import `streamlit`. A test enforces that.
 ## 3. One screen
 
 The workspace fills the window. The chat runs along the right side at full height. To its left, the system map is on
-top: the design itself, lit up by events. Below it are the context window and the timeline. Clicking a box, or "Open" on a panel,
+top: the design itself, lit up by events. Below it is the context window: how full it is and what fills it. Clicking a box, or "Open" on a panel,
 opens a detail page. A run carries on meanwhile.
 
 `src/ui/visualizations/system_map.py` works out every box from recorded events, so a box cannot light up unless that

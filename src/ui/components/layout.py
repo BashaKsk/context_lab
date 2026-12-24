@@ -32,6 +32,15 @@ def fit_panels() -> None:
         ".st-key-panel_chat,div:has(>.st-key-panel_chat){height:max(300px,calc(100vh - 124px))!important}"
         # Streamlit fixes the height through the flex size, which would win over the rules above.
         "div:has(>[class*='st-key-panel_']){flex:0 0 auto!important}"
+        # A narrow window has no room for the name and the icons, so the button labels stay readable.
+        "@media(max-width:1100px){.stColumn:has(.st-key-app_title):not(:has(.stColumn)),"
+        ".st-key-top_bar button [data-testid=stIconMaterial],"
+        ".st-key-top_bar button span:has(>[data-testid=stIconMaterial]){display:none}"
+        ".st-key-top_bar button *{gap:0;margin:0}"
+        ".st-key-top_bar button,.st-key-top_bar button p{padding:.1rem;font-size:12.5px}"
+        ".st-key-panel_context .stColumn{min-width:100%}"
+        ".st-key-panel_context .stHorizontalBlock{flex-wrap:wrap}"
+        ".st-key-panel_context .stColumn .stColumn{min-width:0}}"
         "</style>"
     )
 
@@ -45,7 +54,10 @@ def live(render: Callable[[], None], session: SessionContext, settings: Settings
             st.rerun()
         render()
 
-    st.fragment(body, run_every=settings.poll_interval_s if was_active else None)()
+    # A slot of its own. When a run ends, several panels ask for a redraw at once, and without the slot
+    # the next element could land in this panel's place. The chat box disappeared that way.
+    with st.container():
+        st.fragment(body, run_every=settings.poll_interval_s if was_active else None)()
 
 
 def detail_header(title: str, summary: str) -> None:
@@ -62,10 +74,10 @@ def top_bar(session: SessionContext, settings: Settings) -> None:
     busy = session.runs.active is not None
     options = model_choices(settings)
     current = selected_model(settings)
-    title, model, files, tune, evaluation, new, stop = st.columns(
+    title, model, files, tune, evaluation, new, stop = st.container(key="top_bar").columns(
         [132, 146, 124, 134, 118, 121, 95], vertical_alignment="center", gap="xsmall"
     )
-    title.markdown("### ContextLab")
+    title.container(key="app_title").markdown("### ContextLab")
     choice = model.selectbox(
         "Model",
         options,

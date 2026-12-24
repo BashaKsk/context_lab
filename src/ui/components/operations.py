@@ -43,8 +43,9 @@ def render_changes(events: Sequence[Event], snapshots: SnapshotStore) -> None:
     for event in reversed(done[-8:]):
         with st.container(border=True):
             render_operation(event, snapshots)
-    if not done and any(isinstance(event, BudgetEvent) for event in events):
-        st.caption("Every step was checked, and none had to change anything.")
+    if not done:
+        checked = any(isinstance(event, BudgetEvent) for event in events)
+        st.caption("Every step was checked, and none had to change anything." if checked else "Nothing yet.")
 
 
 def context_settings_form(session: SessionContext) -> None:

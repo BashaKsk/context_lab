@@ -1,7 +1,7 @@
 # ContextLab: Plan and status
 
 24 December 2026. All eight phases are written. Phases 3 to 8 were built straight through and tested afterwards: all
-158 offline tests pass, and the workspace was checked in a browser with the offline demo model. The agents, memory and
+163 offline tests pass, and the workspace was checked in a browser with the offline demo model. The agents, memory and
 evaluation have **not** been tried with a real model, and the other pages have not been checked in a browser since.
 
 ---
