@@ -107,7 +107,7 @@ DATA_SOURCES = (
     Box("source_documents", "Your files", "The files you added.", RETRIEVAL_PAGE),
     Box("source_code", "Source code", "The source files you added or loaded.", RETRIEVAL_PAGE),
     Box("source_web", "Web, GitHub", "Outside sources, used only after your yes."),
-    Box("source_gmail", "Gmail", "Your inbox, for reading only."),
+    Box("source_gmail", "Gmail", "Your inbox. ContextLab only searches and reads it."),
     Box("scratchpad", "Scratchpad", "Holds what was moved out of a window.", MEMORY_PAGE),
 )
 MEMORY = (

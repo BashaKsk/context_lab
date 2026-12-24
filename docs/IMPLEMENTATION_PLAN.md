@@ -82,7 +82,7 @@ Real vector search and reranking have never run, because the models are not down
 - [ ] One agent failing still gives an answer with its gaps named.
 - [ ] Code answers cite real files and lines.
 - [ ] Web search works (needs a Tavily key).
-- [ ] Gmail connects as read only, and the email worker answers from it (needs a Composio key).
+- [ ] Gmail connects, and the email worker answers from it (needs a Composio key).
 
 ### Phase 7: Evaluation
 

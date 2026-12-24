@@ -30,15 +30,16 @@ Without a key, an offline demo model gives scripted replies. It shows search and
 | Optional | What it adds |
 |---|---|
 | `TAVILY_API_KEY` in `.env` | Web search for the web worker |
-| `COMPOSIO_API_KEY` in `.env` | Read-only Gmail for the email worker. Then open Gmail in the sidebar |
+| `COMPOSIO_API_KEY` in `.env` | Searching and reading Gmail, for the email worker. Then open Gmail in the sidebar |
 | "Download 147 MB" on the Retrieval page | Vector search and reranking, on this computer |
 | `CONTEXTLAB_MAIN_MODEL=deepseek:deepseek-v4-pro` | The stronger model |
 
-**Gmail.** ContextLab asks Google for reading only, has no tool that sends, changes or deletes, and removes the sign-in
-again if Google does not confirm "read only". Emails it reads pass through Composio and DeepSeek. If Google blocks
-Composio's shared login, make your own Google login at Composio with only the `gmail.readonly` permission and put its id
-in `COMPOSIO_GMAIL_LOGIN_ID`. Gmail works only on your own computer, because everyone who opens the app would share the
-same sign-in.
+**Gmail.** ContextLab can only search and read: it has no tool that sends, changes or deletes, and it refuses a login that
+Composio does not limit to those two tools. But Composio's shared Google login is approved for full mailbox access only,
+so Google's page says so and Composio holds that access. "Disconnect Gmail" takes it back. For a limit that Google keeps
+too, make your own Google login at Composio with only the `gmail.readonly` permission and put its id in
+`COMPOSIO_GMAIL_LOGIN_ID`. Emails it reads pass through Composio and DeepSeek. Gmail works only on your own computer,
+because everyone who opens the app would share the same sign-in.
 
 Real answers use your DeepSeek balance. Agents use several calls per question.
 

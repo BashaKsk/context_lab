@@ -1,4 +1,8 @@
-"""Reads the user's Gmail through Composio. There is nothing here that can send, change or delete email."""
+"""Reads the user's Gmail through Composio. There is nothing here that can send, change or delete email.
+
+Composio's shared Google login is approved for full mailbox access only, so with it the limit to reading is kept
+by this file and by Composio. With the user's own login, Google keeps it too.
+"""
 
 import base64
 import json
@@ -14,8 +18,9 @@ from uuid import uuid4
 from pydantic import SecretStr
 
 READ_ONLY = "https://www.googleapis.com/auth/gmail.readonly"
+FULL_ACCESS = "https://mail.google.com/"  # the only Gmail permission of Composio's shared login
 SEARCH, READ = "GMAIL_FETCH_EMAILS", "GMAIL_FETCH_MESSAGE_BY_MESSAGE_ID"
-LOGIN_NAME = "contextlab-gmail-read-only"
+LOGIN_NAME = "contextlab-gmail"
 PREVIEW_CHARACTERS = 500
 EMAIL_CHARACTERS = 20_000
 _PAGE = "https://mail.google.com/mail/u/0/#all/"
@@ -26,7 +31,7 @@ class MailError(Exception):
 
 
 class TooMuchAccess(MailError):
-    """Google allowed more than reading, or did not say what it allowed."""
+    """The login allows more than it should, or does not say what it allows."""
 
 
 @dataclass(frozen=True)
@@ -64,6 +69,7 @@ class GmailReader:
         self._key = key
         self._user = user
         self._login_id = login_id  # the user's own login setup at Composio, if they made one
+        self._is_own_login = login_id is not None
         self._account: str | None = None
 
     @cached_property
@@ -94,7 +100,7 @@ class GmailReader:
     # Signing in
 
     def connect(self) -> bool:
-        """True when the user has signed in. Refuses a sign-in that allows more than reading."""
+        """True when the user has signed in. Their own login must be read-only at Google as well."""
         login = self._login()
         found = self._call(
             lambda client: (
@@ -106,16 +112,19 @@ class GmailReader:
         if not found:
             return False
         account = found[0].id
-        details = self._call(lambda client: client.connected_accounts.get(account).model_dump())
-        granted = set(_scopes(details))
-        if READ_ONLY not in granted or any(_can_change_mail(scope) for scope in granted):
+        if self._is_own_login and not self._google_allows_only_reading(account):
             self._remove(account)
             raise TooMuchAccess(
                 "Google did not confirm a read-only sign-in, so ContextLab removed it again. "
-                "The README explains how to use your own Google login instead."
+                "Give your own Google login only the gmail.readonly permission."
             )
         self._account = account
         return True
+
+    def _google_allows_only_reading(self, account: str) -> bool:
+        details = self._call(lambda client: client.connected_accounts.get(account).model_dump())
+        granted = set(_scopes(details))
+        return READ_ONLY in granted and not any(_can_change_mail(scope) for scope in granted)
 
     def sign_in_link(self) -> str:
         login = self._login()
@@ -133,25 +142,31 @@ class GmailReader:
         self._call(lambda client: client.connected_accounts.delete(account, revoke_on_delete=True))
 
     def _login(self) -> str:
-        """The login setup at Composio that asks Google for reading only. Made the first time."""
+        """The login setup at Composio. Made the first time, and limited there to the two reading tools."""
         if self._login_id is None:
             setups = self._call(
                 lambda client: client.auth_configs.list(toolkit_slug="gmail", search=LOGIN_NAME).items
             )
             known = next((item.id for item in setups if item.name == LOGIN_NAME), None)
-            self._login_id = known or self._call(
+            login = known or self._call(
                 lambda client: (
                     client.auth_configs.create(
                         "gmail",
                         {
                             "type": "use_composio_managed_auth",
                             "name": LOGIN_NAME,
-                            "credentials": {"scopes": READ_ONLY},
+                            "credentials": {"scopes": FULL_ACCESS},  # and not the contacts it would add
                             "restrict_to_following_tools": [SEARCH, READ],
                         },
                     ).id
                 )
             )
+            limits = self._call(lambda client: client.auth_configs.get(login).tool_access_config)
+            if set(limits.tools_available_for_execution or ()) != {SEARCH, READ}:
+                raise TooMuchAccess(
+                    "Composio did not limit this login to reading, so ContextLab does not use it."
+                )
+            self._login_id = login
         return self._login_id
 
     # Reading

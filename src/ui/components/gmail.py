@@ -15,7 +15,9 @@ _ERROR = "gmail_error"
 
 def gmail_connection(session: SessionContext, settings: Settings) -> None:
     if session.mail:
-        st.caption("Connected, for reading only. Emails you ask about go through Composio to DeepSeek.")
+        st.caption(
+            "Connected. ContextLab can only search and read. Emails it reads go through Composio to DeepSeek."
+        )
         if st.button("Disconnect Gmail", icon=":material/link_off:"):
             _try(lambda: _disconnect(session))
     elif not settings.composio_api_key:
@@ -32,6 +34,11 @@ def gmail_connection(session: SessionContext, settings: Settings) -> None:
 def _sign_in(session: SessionContext, settings: Settings) -> None:
     if link := st.session_state.get(_LINK):
         st.caption("Sign in on Google's page, then come back here. ContextLab never sees your password.")
+        if not settings.gmail_login_id:
+            st.caption(
+                "Google will say this allows full access, also sending and deleting. That is what Composio's login "
+                "asks for. ContextLab itself has no tool that does either."
+            )
         st.link_button("1. Sign in with Google", link, icon=":material/open_in_new:")
         if st.button("2. I have signed in", icon=":material/check:"):
             _try(lambda: _finish(session, st.session_state[_READER]))

@@ -4,6 +4,7 @@ import pytest
 from pydantic import SecretStr
 
 from src.tools.gmail import (
+    FULL_ACCESS,
     READ,
     READ_ONLY,
     SEARCH,
@@ -16,9 +17,10 @@ from src.tools.gmail import (
 
 
 class FakeComposio:
-    def __init__(self, scope=READ_ONLY, answers=None):
+    def __init__(self, scope=READ_ONLY, answers=None, tools=(SEARCH, READ)):
         self.scope, self.answers, self.deleted, self.ran, self.made = scope, answers or {}, [], [], []
-        self.auth_configs = Fake(list=lambda **_: Fake(items=[]), create=self._create)
+        limits = Fake(tool_access_config=Fake(tools_available_for_execution=list(tools)))
+        self.auth_configs = Fake(list=lambda **_: Fake(items=[]), create=self._create, get=lambda _: limits)
         self.connected_accounts = Fake(
             list=lambda **_: Fake(items=[Fake(id="ca_1")]),
             get=lambda _: Fake(model_dump=lambda: {"state": {"val": {"scope": self.scope}}}),
@@ -35,23 +37,30 @@ class FakeComposio:
         return {"successful": True, "data": self.answers[tool]}
 
 
-def reader(**options):
-    mail = GmailReader(SecretStr("a-test-key-value"), "someone")
+def reader(login=None, **options):
+    mail = GmailReader(SecretStr("a-test-key-value"), "someone", login)
     mail.__dict__["_composio"] = FakeComposio(**options)
     return mail, mail.__dict__["_composio"]
 
 
-def test_it_asks_google_for_reading_only():
-    mail, composio = reader()
+def test_the_shared_login_is_limited_to_the_two_reading_tools():
+    mail, composio = reader(scope=FULL_ACCESS)
     assert mail.connect()
-    assert composio.made[0]["credentials"] == {"scopes": READ_ONLY}
+    assert composio.made[0]["restrict_to_following_tools"] == [SEARCH, READ]
+
+
+@pytest.mark.parametrize("tools", [(), (SEARCH, READ, "GMAIL_SEND_EMAIL")])
+def test_a_shared_login_without_that_limit_is_refused(tools):
+    mail, _ = reader(scope=FULL_ACCESS, tools=tools)
+    with pytest.raises(TooMuchAccess):
+        mail.connect()
 
 
 @pytest.mark.parametrize(
     "scope", ["https://mail.google.com/", f"{READ_ONLY} https://www.googleapis.com/auth/gmail.modify", None]
 )
-def test_a_sign_in_that_is_not_read_only_is_removed(scope):
-    mail, composio = reader(scope=scope)
+def test_an_own_login_that_is_not_read_only_is_removed(scope):
+    mail, composio = reader(login="ac_own", scope=scope)
     with pytest.raises(TooMuchAccess):
         mail.connect()
     assert composio.deleted == [("ca_1", True)]
