@@ -1,29 +1,84 @@
 # ContextLab
 
-Watch an AI agent work: one screen shows the system design, the chat, the context window and the timeline,
-and each part lights up as it runs.
+Watch AI agents work. One screen shows the system design, the context window, the timeline and the chat, and each part
+lights up as it really runs.
 
-**Status:** Phase 1 of 8 (foundation). Grey boxes on the map name the phase they arrive in.
+> **Status:** every phase is written, but Phases 3 to 8 have not been run or tested yet. Expect bugs.
+> [What is checked and what is not](docs/IMPLEMENTATION_PLAN.md)
 
-## Run it
+## Start it
+
+You need Python 3.12 and [uv](https://docs.astral.sh/uv/).
 
 ```bash
 UV_PROJECT_ENVIRONMENT=~/.venvs/contextlab uv sync --python 3.12
+```
+
+```bash
+cp -n .env.example .env
+```
+
+Open `.env` and add your DeepSeek key after `DEEPSEEK_API_KEY=`. Then:
+
+```bash
 ~/.venvs/contextlab/bin/streamlit run app.py
 ```
 
-It starts with an offline demo model that gives scripted replies and is not an AI. For real answers, copy
-`.env.example` to `.env`, add one API key, refresh the page and pick a model at the top. Real answers cost money.
+Without a key, an offline demo model gives scripted replies. It shows search and context steps, but not agents.
 
-## Test it
+| Optional | What it adds |
+|---|---|
+| `TAVILY_API_KEY` in `.env` | Web search for the research agent |
+| "Download 147 MB" on the Retrieval page | Vector search and reranking, on this computer |
+| `CONTEXTLAB_MAIN_MODEL=deepseek:deepseek-v4-pro` | The stronger model |
+
+Real answers use your DeepSeek balance. Agents use several calls per question.
+
+## The screen
+
+- **Top half:** the design. Boxes light up as they run. Click one for its page.
+- **Bottom left:** what fills the context window, and what was changed to make it fit.
+- **Bottom middle:** the timeline.
+- **Bottom right:** the chat, and questions that need your yes.
+- **Settings:** agents or a fixed search, memory, and a switch for every context step.
+
+## Try this
+
+Add the sample documents first: **Files**, then "Try it with ContextLab's own design docs".
+
+| Ask or do | Look at |
+|---|---|
+| "Hello" | The planner answers directly. No agent starts |
+| "Why does removing a document rebuild the index?" | Knowledge agent, search stages, critic, a citation you can open |
+| "What is the phone number of the author?" | A plain "not found" |
+| Upload a `.py` file, then ask how it works | Coding agent, with files and lines |
+| "Explain how github.com/owner/name is organised" | A question for your yes, then the download |
+| "My project uses Python 3.12." Then New chat, and ask which version | The Memory page |
+| "From now on, answer in three bullet points." | It asks before remembering |
+| Settings: working limit 2,000. Ask a few long questions | Compacting and cutting, each with its picture |
+| Evaluate, "Quick, 5" | Which approach does better, and how sure that is |
+
+These have not been run yet.
+
+## If something is wrong
+
+| You see | Do this |
+|---|---|
+| "Add `DEEPSEEK_API_KEY`" | Add it to `.env`, then refresh the page |
+| "The account has no balance left" | Top up at DeepSeek |
+| Vector search is skipped | Its models are not downloaded. Keyword search is used |
+| Chat and files are gone | The app restarted or its code changed. Everything is kept in memory only |
+| The research agent never runs | Add a Tavily key |
+
+## Tests
 
 ```bash
 ~/.venvs/contextlab/bin/pytest
 ```
 
-Tests never read `.env` and never call a provider.
+They never read `.env` and never call a provider.
 
 ## Design
 
 [Architecture](docs/ARCHITECTURE.md) · [Context engineering](docs/CONTEXT_ENGINEERING.md) ·
-[Agents](docs/AGENT_ORCHESTRATION.md) · [Events](docs/EVENT_SCHEMA.md) · [Plan](docs/IMPLEMENTATION_PLAN.md)
+[Agents](docs/AGENT_ORCHESTRATION.md) · [Events](docs/EVENT_SCHEMA.md) · [Plan and status](docs/IMPLEMENTATION_PLAN.md)

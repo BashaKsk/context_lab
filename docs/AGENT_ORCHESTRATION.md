@@ -1,317 +1,147 @@
 # ContextLab: Agent Orchestration
 
-Status: **proposal, waiting for approval.** **[probed]** and **[docs]** are explained in
-[ARCHITECTURE.md](ARCHITECTURE.md).
+Status: written, not yet run. See [IMPLEMENTATION_PLAN.md](IMPLEMENTATION_PLAN.md).
 
 ---
 
-## 1. Shape of the system
+## 1. The graph
 
-The supervisor is a **hand-built LangGraph `StateGraph`**. The specialists are built with LangChain's
-**`create_agent`** and called from graph nodes.
-
-- The supervisor's steps are fixed and must be visible: plan, dispatch, gather, review, answer. Explicit nodes
-  draw a meaningful graph, and routing can be tested without a model.
-- Specialists need an open loop of thinking and tool use, which is what `create_agent` provides, with middleware.
-
-A common alternative is a supervisor agent that calls specialists as tools. It is less code, but routing would
-then live inside model output, where it is hard to test and to draw.
+The supervisor is a hand-built LangGraph `StateGraph` (`src/graphs/chat.py`). The specialists are built with
+LangChain's `create_agent` and called from its nodes. Fixed steps can be tested and drawn. Open-ended work happens
+inside the specialists.
 
 ```mermaid
 flowchart TB
-  START([start]) --> intake[intake<br/>validate, reset counters]
-  intake --> mem_read[load_memory]
-  mem_read --> plan[plan<br/>supervisor]
-  plan --> r1{route}
-  r1 -- simple --> direct[direct_answer]
-  r1 -- tasks --> dispatch[dispatch<br/>next ready tasks]
-  dispatch -. Send .-> knowledge[knowledge]
-  dispatch -. Send .-> coding[coding]
-  dispatch -. Send .-> research[research]
-  knowledge --> gather[gather]
-  coding --> gather
-  research --> gather
-  gather --> r2{more tasks ready?}
-  r2 -- yes --> dispatch
-  r2 -- no --> critic[critic]
-  critic --> r3{verdict}
-  r3 -- gaps, rounds left --> dispatch
-  r3 -- good or limit reached --> synth[synthesize]
-  synth --> cite[verify_citations]
-  cite --> mem_write[write_memory]
-  direct --> mem_write
-  mem_write --> END([end])
+  S([start]) --> prepare --> load_memory
+  load_memory -- agents --> plan
+  load_memory -- fixed search --> retrieve --> answer
+  load_memory -- nothing to use --> answer
+  plan -- simple --> answer
+  plan -. Send .-> knowledge & coding & research
+  knowledge & coding & research --> gather
+  gather -. more tasks .-> knowledge & coding & research
+  gather --> critic
+  critic -. follow-ups .-> knowledge & coding & research
+  critic --> answer --> save_memory --> E([end])
 ```
+
+Nodes decide and record a `routing` event. The edge function only turns that decision into the next step.
+
+The offline demo model cannot plan, so in agents mode it falls back to the fixed search and says so.
 
 ---
 
 ## 2. State
 
-### 2.1 Shared (supervisor) state
+`messages` holds the visible chat. Everything else belongs to one question and is reset at its start: route,
+memories, sources, tasks, findings, critic rounds and gaps. Tasks and findings merge **by id**, so parallel agents
+cannot overwrite each other and a repeated step does not add a copy.
 
-```python
-class SupervisorState(TypedDict):
-    messages: Annotated[list[AnyMessage], add_messages]      # user-visible chat only
-    question: str
-    memories: list[str]                                      # memory record IDs
-    plan: Plan | None
-    tasks: Annotated[list[TaskState], merge_tasks_by_id]
-    findings: Annotated[list[Finding], append_unique_by_id]
-    evidence: Annotated[list[Evidence], append_unique_by_id]
-    critique: Critique | None
-    critic_rounds: int
-    usage: Annotated[list[UsageEntry], append_unique_by_id]
-    draft: AnswerDraft | None
-    status: Literal["running", "partial", "complete", "failed"]
-```
-
-Fields written by parallel branches need reducers. Ours match on ID, so a retried or replayed branch replaces its
-earlier result and does not add a second copy.
-
-### 2.2 Agent-specific state
-
-```python
-class SpecialistState(AgentState):          # AgentState provides messages (the ledger)
-    task: TaskBrief
-    selected_tools: list[str]
-    memory_ids: list[str]
-    compactions: list[CompactionRecord]
-    retrieval_attempts: int
-    evidence: Annotated[list[Evidence], append_unique_by_id]
-```
-
-Specialist state never flows back to the supervisor. Only a `Finding` does.
-
-### 2.3 Messages between agents
-
-```python
-class TaskBrief(BaseModel):
-    id: str
-    agent: Literal["knowledge", "coding", "research"]
-    objective: str
-    success_criteria: list[str]
-    depends_on: list[str] = []
-    inputs: list[str] = []           # finding IDs or scratchpad references
-    max_steps: int = 8
-
-class TaskState(BaseModel):
-    brief: TaskBrief
-    status: Literal["pending", "running", "done", "failed", "skipped"]
-    attempts: int = 0
-    error: str | None = None
-
-class Plan(BaseModel):
-    mode: Literal["direct", "delegate"]
-    tasks: list[TaskBrief]           # at most 5
-    summary: str                     # one or two sentences, shown to the user
-
-class Evidence(BaseModel):
-    id: str
-    kind: Literal["chunk", "code", "web"]
-    source: SourceRef                # document and page, repo path and lines, or URL and date
-    quote: str                       # verbatim
-    relevance: float | None
-
-class Finding(BaseModel):
-    id: str; task_id: str; agent: str
-    status: Literal["complete", "partial", "failed"]
-    claims: list[Claim]              # text plus evidence IDs
-    gaps: list[str]
-    scratch_refs: list[str]
-
-class Critique(BaseModel):
-    verdict: Literal["sufficient", "insufficient"]
-    claim_checks: list[ClaimCheck]   # supported, partial, unsupported
-    conflicts: list[Conflict]
-    follow_ups: list[TaskBrief]      # at most 2
-```
-
-### 2.4 Checkpointing
-
-- Each session has its own `InMemorySaver`. Each conversation is one thread ID.
-- Custom Pydantic types in state are registered in the serializer's allowlist, because unregistered types will be
-  blocked in a future version **[probed]**.
-- Specialists use the default per-invocation mode: they inherit the parent's checkpointer, so approvals work inside
-  them, and each call starts clean **[docs]**. This is also what makes context isolation real.
-- Large text stays out of state. State holds IDs, and the text is in the knowledge base or scratchpad.
-- Only the latest conversations are kept. Deleting a chat deletes its thread.
+What is shared by the agents of one run, such as counters, limits and numbered sources, sits on the `RunBoard`.
+LangGraph runs a paused step again from its start, so these must not live in the step.
 
 ---
 
-## 3. Agents
+## 3. Who does what
 
-| Agent | Built as | Model role | Tools |
-|---|---|---|---|
-| Supervisor | Graph nodes `plan`, `dispatch`, `gather`, `synthesize` | main | none |
-| Knowledge | `create_agent` | main, utility for grading | `search_documents`, `get_chunk_context`, `list_documents` |
-| Coding | `create_agent` | main | `list_files`, `grep_code`, `search_code`, `read_lines`, `load_github_repo` |
-| Research | `create_agent` | main | `web_search` |
-| Critic | Graph node with structured output | main | none |
-| Memory manager | Service and two graph nodes | utility | none |
-
-Every specialist also has `read_scratchpad`, `list_scratchpad` and `find_tools`.
-
-The **critic is a node, not an agent**. It reviews given evidence and returns a structured verdict. When it needs
-more, it asks the supervisor for a follow-up task and does not search on its own. That keeps loops countable.
-
-### 3.1 Supervisor
-
-`plan` makes one structured call. It chooses `direct` for greetings and questions about the conversation itself,
-and otherwise lists tasks with dependencies. Code then checks the plan: known agents, no cycles, at most 5 tasks,
-and only agents that can work now (no coding task without code loaded, no research without a search key). A bad plan
-gets one repair attempt, then falls back to a single knowledge task.
-
-`dispatch` sends every ready task in parallel using `Send`, up to 3 at once. Later tasks wait for the ones they
-depend on.
-
-`synthesize` sees the question, claims and quoted evidence, never the agents' raw tool history.
-
-### 3.2 Knowledge agent (agentic RAG)
-
-```mermaid
-flowchart LR
-  T[Task] --> D{Retrieve?}
-  D -- no --> F[Finding]
-  D -- yes --> S[Choose strategy] --> R[Retrieve] --> G[Grade evidence]
-  G -- enough --> F
-  G -- weak --> Q[Refine query or change strategy] --> S
-  G -- nothing after 3 tries --> P[Partial finding with gaps]
-```
-
-- `search_documents(query, strategy, filters, top_k)` runs the staged pipeline from
-  [ARCHITECTURE.md](ARCHITECTURE.md) section 5.4.
-- **Corrective RAG:** each chunk is graded relevant, partial or irrelevant. If too few pass, the tool returns the
-  grades and a suggestion (rephrase, split, switch to keywords), and the agent decides.
-- At most 3 retrieval rounds. After that it reports what is missing.
-- Web search is **not** an automatic fallback. The knowledge agent reports a gap, and the supervisor may create a
-  research task. Your documents and the open web stay clearly separate.
-
-### 3.3 Coding agent
-
-- Sources: uploaded files, or a public GitHub repository.
-- Repositories are downloaded as an archive and unpacked **in memory**. Limits: 25 MB, 2,000 files, 500 KB per
-  file. Binaries, lock files, `node_modules`, symlinks and unsafe paths are skipped.
-- Lexical search is regex with a time limit. Semantic search uses code-aware chunks, split on functions and classes
-  where the language is supported.
-- Every reference is `path:start-end`, and code checks that the lines exist and match the quote.
-- **Code is never executed.**
-
-### 3.4 Research agent
-
-- Works through a `SearchProvider` interface, with Tavily first.
-- With no key, the tool is not registered and the planner is told so. It never returns invented results.
-- Validation: at least two independent domains for a key claim, or the claim is marked "single source". Dates are
-  kept, and duplicates of the same article count once.
-- It works from search result text and does not open arbitrary pages.
-
-### 3.5 Critic
-
-1. **Code first:** every claim has evidence, every evidence ID exists, quotes match their source.
-2. **Then the model:** does the evidence support the claim, do findings conflict, is anything asked still
-   unanswered?
-
-If evidence is insufficient and a round is left, its follow-ups become new tasks. After 2 rounds the answer goes
-out marked **partial**, listing the gaps.
-
----
-
-## 4. Routing
-
-Routing functions are plain Python over state. The model proposes, code decides. Each decision emits a `routing`
-event with a reason code.
-
-| Decision | Rule |
-|---|---|
-| Direct or delegate | `plan.mode`, after validation |
-| More work ready | A pending task has all its dependencies done |
-| Dependency failed | Dependent tasks become `skipped`, with the reason |
-| Critic loop | `insufficient`, rounds left, budget left, and at least one new follow-up |
-| Stop early | Cancelled, or a limit reached: go to `synthesize` with what exists |
-
----
-
-## 5. Parallel execution and isolation
-
-Two agents run through `Send` streamed interleaved events, each under its own namespace **[probed]**.
-
-- A specialist gets a `TaskBrief` and any listed inputs. It does **not** get the chat, other agents' messages, or
-  the overall plan.
-- Each has its own window, budget, tool set and scratchpad area.
-- Shared per-session objects (event log, scratchpad, store, indexes) use locks. Index rebuilds create a new index
-  and swap it in, so searches never see a half-built one.
-- The number of parallel calls is capped to stay within provider rate limits.
-
----
-
-## 6. Human approval
-
-Uses `HumanInTheLoopMiddleware` with `interrupt_mode="per_call"`, and `interrupt()` in the memory node.
-
-| Action | Default |
-|---|---|
-| Load a GitHub repository | Ask |
-| Web search | Ask once per run (can be set to always or never) |
-| Save an instruction to procedural memory | Ask |
-| Go past the token limit | Ask |
-| Search uploaded documents | Never ask |
-
-The chat page shows the action, its arguments, and Approve, Edit or Reject. A rejected call returns a message to the
-agent, which carries on without it.
-
-**Rules**
-- Several agents can pause at once. Answers are matched by interrupt ID and resumed together **[probed]**.
-- A resumed step runs again from its start, so nothing with side effects may come before the pause.
-- `interrupt()` works by raising an exception. Our error handling must never catch it, so agent wrappers catch
-  specific errors only. A test covers this.
-- A paused run survives moving between pages, but not an app restart.
-
----
-
-## 7. Limits and failures
-
-| Limit | Default | On reaching it |
+| Part | Built as | Does |
 |---|---|---|
-| Steps per specialist | 8 model calls | Partial finding |
-| Tool calls per specialist | 12 | Partial finding |
-| Retrieval rounds | 3 | Partial finding |
-| Critic rounds | 2 | Partial answer |
-| Tasks per plan | 5, plus follow-ups | Extra tasks dropped, with an event |
-| Parallel specialists | 3 | Others wait |
-| Tokens per run | 150,000 | Ask, or finish with what exists |
-| Time per run | 180 s | Finish with what exists |
-| LangGraph `recursion_limit` | 60 | Safety net; should never be reached |
+| Supervisor | Nodes `plan`, `gather`, `answer` | Splits the work into at most 5 tasks, starts up to 3 at a time, writes the answer |
+| Knowledge | Agent | Searches documents, up to 3 times, changing words or strategy when results are weak |
+| Coding | Agent | Lists, greps, searches and reads code, uploaded or from a public GitHub repository |
+| Research | Agent | Searches the web, compares independent sites, marks single-source claims |
+| Critic | Node | Checks findings against their sources and can ask for 2 follow-up tasks |
+| Memory | Two nodes and a service | Reads before, writes after |
 
-The recursion limit raises an error when hit **[probed]**, so our own softer limits must act first.
+The model proposes a plan, and code checks it: only agents that can work now, at most 5 tasks, and a task can only
+wait for an earlier one, so there are no loops. Coding is offered when code is loaded or the question has a
+github.com link. Research is offered only with a Tavily key.
 
-**Time limits.** LangGraph's node timeouts work only on async nodes **[docs]**, and this app uses sync nodes in a
-worker thread. So the run deadline is checked between steps, and each provider call has its own client timeout.
+**An agent sees only its task** and the findings of tasks it waited for. It never sees the chat, the plan or other
+agents. It hands back a short text with source ids. Code checks those ids.
+
+The **critic** starts with checks in code (cited ids exist, gaps were named), then asks the model whether the sources
+support the claims. After 2 rounds the answer goes out with its gaps named.
+
+---
+
+## 4. Tools
+
+| Agent | Tools |
+|---|---|
+| Knowledge | `search_documents`, `get_surrounding_text`, `list_documents` |
+| Coding | `list_files`, `grep_code`, `search_code`, `read_lines`, `load_github_repo` |
+| Research | `web_search` |
+| All | `read_scratchpad`, `find_tools`, `list_scratchpad` |
+
+**Selection**, once per task: tools of this agent, minus those that cannot work now, ranked by how well their
+description fits the task, best 4, plus `read_scratchpad` and `find_tools`. The screen shows why each other tool was
+left out. `find_tools` can add more. A call to a tool that was not offered is refused.
+
+---
+
+## 5. The middleware
+
+One class, `ObservedAgent` in `src/middleware/agent.py`:
+
+- `wrap_model_call` applies the limits, offers the chosen tools, runs the context engine on a copy of the messages,
+  and records and times the call. The agent's saved messages stay as they were.
+- `wrap_tool_call` refuses tools that were not offered and exact repeats, asks for approval, then runs and records the
+  call. Tool errors go back to the agent as text it can react to.
+
+---
+
+## 6. Approvals
+
+| Action | Asked |
+|---|---|
+| Download a GitHub repository | Every time |
+| Search the web | Once per question |
+| Remember an instruction | Every time |
+
+LangGraph's `interrupt()` pauses the graph. The chat drawer shows the action with **Allow** and **Don't allow**, and the
+arguments can be changed first. The answer resumes exactly that pause.
+
+The built-in `HumanInTheLoopMiddleware` was the first plan. Calling `interrupt()` ourselves lets "once per question"
+and the refusals run before the pause, in one place.
+
+- The paused step runs again from its start, so nothing with an effect comes before the pause.
+- `interrupt()` works by raising an exception, so our error handling lets it through.
+- Waiting does not count towards the time limit. A pause survives a page change, not a restart.
+
+---
+
+## 7. Limits
+
+| Limit | Default | When reached |
+|---|---|---|
+| Model calls per agent | 8 | The last one must give a finding |
+| Tool calls per agent | 12 | As above |
+| Document searches per task | 3 | The agent answers with what it has |
+| Critic rounds | 2 | The answer names its gaps |
+| Time per question | 180 s | No new tasks; agents finish |
+| Tokens per question | 150,000 | As above |
+| LangGraph recursion limit | 60 | A safety net that should never be reached |
+
+Limits are checked between steps, so a question can go somewhat over them.
 
 | Failure | Response |
 |---|---|
-| Rate limit or network error | Up to 3 attempts with growing delay; each shown |
-| Bad key or bad request | No retry; a clear message without the key |
-| Tool error | Returned to the agent as an error result it can react to |
-| Invalid structured output | One repair, then that call's fallback |
-| Specialist fails | `Finding(status="failed")`; the others continue |
-| Everything fails | The answer says so. Nothing is invented. |
+| Busy, overloaded or unreachable provider | 3 attempts with growing waits, each shown |
+| Wrong key or bad request | No retry, a clear message without the key |
+| Unreadable structured reply | Asked once more, then the step's fallback |
+| An agent fails | Its tasks are marked, tasks waiting for it are skipped, the others go on |
 
 ---
 
-## 8. What the Agent Graph page shows
+## 8. The Agents page
 
-- **Layout** comes from the compiled graph itself, so the picture cannot drift from the code.
-- **State** comes from events: idle, running, waiting for approval, done, failed. Repeats show a counter.
-- Clicking a node shows its task, routing reasons, tool calls, attempts, tokens and a link to its context.
-- A finished run can be replayed step by step from its stored events, and is labelled as a replay.
+The picture is drawn from the compiled graph, coloured by events. Below it: tasks, decisions with their reasons, and
+tool calls with attempts. The slider replays a finished run event by event.
 
 ---
 
-## 9. Trade-offs
+## 9. Cost
 
-| Decision | Benefit | Cost |
-|---|---|---|
-| Fixed supervisor graph | Testable, visible, bounded | Less flexible than a free agent |
-| Findings only, not transcripts | Small, clean contexts | Detail can be lost; scratchpad references help |
-| Critic as a node | Predictable cost | Cannot investigate by itself |
-| Sync nodes in a thread | Simpler with Streamlit | No built-in node timeouts |
-| Multi-agent at all | Shows isolation and parallel work | More tokens and time than one agent for simple questions; the `direct` route and Evaluation Lab show this |
+Agents use several times more calls than one search. For a simple question that is waste. The planner answers
+greetings directly, and the evaluation compares the approaches.
