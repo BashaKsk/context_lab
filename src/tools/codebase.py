@@ -1,4 +1,4 @@
-"""Source code the coding agent can read. Files are kept in memory and never executed."""
+"""Source code the code worker can read. Files are kept in memory and never executed."""
 
 import io
 import re

@@ -42,7 +42,7 @@ from src.schemas.context import ContextBlock, ContextCategory
 ANSWER_NODE = "answer"
 LAST_NODE = "save_memory"
 AGENT = "planner"
-SPECIALISTS = ("knowledge", "coding", "research")
+SPECIALISTS = ("documents", "code", "web")
 VERIFIER_ROUNDS = 2
 AT_ONCE = 3
 MOST_SOURCES = 12

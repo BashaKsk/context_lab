@@ -21,7 +21,7 @@ MOST_FOLLOW_UPS = 2
 
 
 class TaskIdea(BaseModel):
-    agent: Literal["knowledge", "coding", "research"]
+    agent: Literal["documents", "code", "web"]
     objective: str = Field(
         description="A complete instruction. The agent sees nothing else, so name everything"
     )
@@ -59,14 +59,14 @@ def available_agents(context: RunContext, question: str) -> dict[str, str]:
     agents = {}
     if context.corpus.chunks:
         names = ", ".join(document.name for document in context.corpus.documents[:20])
-        agents["knowledge"] = f"searches the user's documents: {names}"
+        agents["documents"] = f"searches the user's documents: {names}"
     if context.code.files or "github.com/" in question:
         files = len(context.code.files)
-        agents["coding"] = (
+        agents["code"] = (
             f"reads source code. {files} files are loaded. It can load a public GitHub repository"
         )
     if context.web:
-        agents["research"] = "searches the web for recent or outside information"
+        agents["web"] = "searches the web for recent or outside information"
     return agents
 
 

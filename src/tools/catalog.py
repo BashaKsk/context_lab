@@ -16,7 +16,7 @@ from src.tools.registry import ToolKit, ToolRegistry, ToolSpec
 from src.tools.web import SearchError
 
 SEARCH_ROUNDS = 3
-ALL_AGENTS = ("knowledge", "coding", "research")
+ALL_AGENTS = ("documents", "code", "web")
 
 
 # Documents
@@ -268,7 +268,7 @@ REGISTRY = ToolRegistry(
             "Search the user's documents and get the best passages with source ids. Use it for any question the "
             "documents might answer. Do not repeat the same query: change the words or the strategy instead.",
             _search_documents,
-            ("knowledge",),
+            ("documents",),
             unavailable=_no_documents,
         ),
         ToolSpec(
@@ -276,7 +276,7 @@ REGISTRY = ToolRegistry(
             "Read the passages just before and after a source you already found. Use it when a passage is cut off "
             "or refers to something above or below it. Not for finding new topics.",
             _surrounding_text,
-            ("knowledge",),
+            ("documents",),
             unavailable=_no_documents,
         ),
         ToolSpec(
@@ -284,7 +284,7 @@ REGISTRY = ToolRegistry(
             "List the user's documents by name. Use it when the question names a document or asks what is there. "
             "It does not show their contents.",
             _list_documents,
-            ("knowledge",),
+            ("documents",),
             unavailable=_no_documents,
         ),
         ToolSpec(
@@ -292,34 +292,34 @@ REGISTRY = ToolRegistry(
             "List the loaded source files, optionally only paths containing some text. Use it first, to learn how "
             "the project is laid out. It does not show what is in the files.",
             _list_files,
-            ("coding",),
+            ("code",),
         ),
         ToolSpec(
             "grep_code",
             "Find every line that contains an exact piece of text, such as a function name. Use it when you know "
             "the name. For ideas rather than names, use search_code.",
             _grep_code,
-            ("coding",),
+            ("code",),
         ),
         ToolSpec(
             "search_code",
             "Find the parts of the code that fit a description, such as 'where passwords are checked'. Use it "
             "when you do not know the exact name.",
             _search_code,
-            ("coding",),
+            ("code",),
         ),
         ToolSpec(
             "read_lines",
             "Read a range of lines from one source file. Use it after a search, to see the whole function.",
             _read_lines,
-            ("coding",),
+            ("code",),
         ),
         ToolSpec(
             "load_github_repo",
             "Download a public GitHub repository so its code can be searched. Use it only when the task names a "
             "repository whose files are not loaded yet. The user is asked first.",
             _load_repository,
-            ("coding",),
+            ("code",),
             needs_approval="Downloads a public repository from GitHub into this app's memory.",
         ),
         ToolSpec(
@@ -327,7 +327,7 @@ REGISTRY = ToolRegistry(
             "Search the web and get short extracts with their addresses. Use it for recent events and for facts "
             "that need outside confirmation. Look for two independent sites for each important claim.",
             _web_search,
-            ("research",),
+            ("web",),
             needs_approval="Sends the search words to the Tavily search service.",
             ask_once=True,
             can_retry=True,

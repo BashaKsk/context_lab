@@ -50,7 +50,7 @@ flowchart TB
   end
   subgraph CORE["Orchestration, in the worker thread"]
     SG[Planner graph]
-    AG[Knowledge, Coding, Research]
+    AG[Documents, Code, Web]
     MW[ObservedAgent middleware]
     CE[ContextEngine]
   end
@@ -146,7 +146,7 @@ flowchart LR
 | **No search** | Straight to the model |
 | **Vanilla** | Vector search, top 4 |
 | **Advanced** | Rewrite, both searches, RRF, rerank, dynamic top-K, compression |
-| **Agents** | The knowledge agent chooses the search, and may search again |
+| **Agents** | The documents worker chooses the search, and may search again |
 
 Without the two local models (about 147 MB, downloaded only when the user clicks), vector search and reranking are
 skipped and keyword search takes over. The page says so.

@@ -78,7 +78,7 @@ def documents_tab() -> None:
                     st.rerun()
         if session.code.files:
             with st.container(border=True, horizontal=True, vertical_alignment="center"):
-                st.text(f"{len(session.code.files):,} source files for the coding agent", width="stretch")
+                st.text(f"{len(session.code.files):,} source files for the code worker", width="stretch")
                 if st.button("Remove", key="remove_code"):
                     session.code.clear()
                     st.rerun()

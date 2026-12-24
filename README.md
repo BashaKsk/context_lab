@@ -29,7 +29,7 @@ Without a key, an offline demo model gives scripted replies. It shows search and
 
 | Optional | What it adds |
 |---|---|
-| `TAVILY_API_KEY` in `.env` | Web search for the research agent |
+| `TAVILY_API_KEY` in `.env` | Web search for the web worker |
 | "Download 147 MB" on the Retrieval page | Vector search and reranking, on this computer |
 | `CONTEXTLAB_MAIN_MODEL=deepseek:deepseek-v4-pro` | The stronger model |
 
@@ -51,9 +51,9 @@ Add the sample documents first: **Files**, then "Try it with ContextLab's own de
 | Ask or do | Look at |
 |---|---|
 | "Hello" | The planner answers directly. No agent starts |
-| "Why does removing a document rebuild the index?" | Knowledge agent, search stages, verifier, a citation you can open |
+| "Why does removing a document rebuild the index?" | Documents worker, search stages, verifier, a citation you can open |
 | "What is the phone number of the author?" | A plain "not found" |
-| Upload a `.py` file, then ask how it works | Coding agent, with files and lines |
+| Upload a `.py` file, then ask how it works | Code worker, with files and lines |
 | "Explain how github.com/owner/name is organised" | A question for your yes, then the download |
 | "My project uses Python 3.12." Then New chat, and ask which version | The Memory page |
 | "From now on, answer in three bullet points." | It asks before remembering |
@@ -70,7 +70,7 @@ These have not been run yet.
 | "The account has no balance left" | Top up at DeepSeek |
 | Vector search is skipped | Its models are not downloaded. Keyword search is used |
 | Chat and files are gone | The app restarted or its code changed. Everything is kept in memory only |
-| The research agent never runs | Add a Tavily key |
+| The web worker never runs | Add a Tavily key |
 
 ## Tests
 

@@ -17,11 +17,11 @@ flowchart TB
   load_memory -- fixed search --> retrieve --> answer
   load_memory -- nothing to use --> answer
   plan -- simple --> answer
-  plan -. Send .-> knowledge & coding & research
-  knowledge & coding & research --> gather
-  gather -. more tasks .-> knowledge & coding & research
+  plan -. Send .-> documents & code & web
+  documents & code & web --> gather
+  gather -. more tasks .-> documents & code & web
   gather --> verifier
-  verifier -. follow-ups .-> knowledge & coding & research
+  verifier -. follow-ups .-> documents & code & web
   verifier --> answer --> save_memory --> E([end])
 ```
 
@@ -47,15 +47,15 @@ LangGraph runs a paused step again from its start, so these must not live in the
 | Part | Built as | Does |
 |---|---|---|
 | Planner | Nodes `plan`, `gather`, `answer` | Splits the work into at most 5 tasks, starts up to 3 at a time, writes the answer |
-| Knowledge | Agent | Searches documents, up to 3 times, changing words or strategy when results are weak |
-| Coding | Agent | Lists, greps, searches and reads code, uploaded or from a public GitHub repository |
-| Research | Agent | Searches the web, compares independent sites, marks single-source claims |
+| Documents | Agent | Searches documents, up to 3 times, changing words or strategy when results are weak |
+| Code | Agent | Lists, greps, searches and reads code, uploaded or from a public GitHub repository |
+| Web | Agent | Searches the web, compares independent sites, marks single-source claims |
 | Verifier | Node | Checks findings against their sources and can ask for 2 follow-up tasks |
 | Memory | Two nodes and a service | Reads before, writes after |
 
 The model proposes a plan, and code checks it: only agents that can work now, at most 5 tasks, and a task can only
-wait for an earlier one, so there are no loops. Coding is offered when code is loaded or the question has a
-github.com link. Research is offered only with a Tavily key.
+wait for an earlier one, so there are no loops. The code worker is offered when code is loaded or the question has a
+github.com link. The web worker is offered only with a Tavily key.
 
 **An agent sees only its task** and the findings of tasks it waited for. It never sees the chat, the plan or other
 agents. It hands back a short text with source ids. Code checks those ids.
@@ -69,9 +69,9 @@ support the claims. After 2 rounds the answer goes out with its gaps named.
 
 | Agent | Tools |
 |---|---|
-| Knowledge | `search_documents`, `get_surrounding_text`, `list_documents` |
-| Coding | `list_files`, `grep_code`, `search_code`, `read_lines`, `load_github_repo` |
-| Research | `web_search` |
+| Documents | `search_documents`, `get_surrounding_text`, `list_documents` |
+| Code | `list_files`, `grep_code`, `search_code`, `read_lines`, `load_github_repo` |
+| Web | `web_search` |
 | All | `read_scratchpad`, `find_tools`, `list_scratchpad` |
 
 **Selection**, once per task: tools of this agent, minus those that cannot work now, ranked by how well their

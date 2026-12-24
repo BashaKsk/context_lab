@@ -51,7 +51,7 @@ def _add(session: SessionContext, files: list[tuple[str, bytes]]) -> None:
             except CodeError as error:
                 messages.append(("error", str(error)))
             else:
-                messages.append(("success", f"{name} is ready for the coding agent."))
+                messages.append(("success", f"{name} is ready for the code worker."))
             continue
         try:
             document = parse_document(name, data)

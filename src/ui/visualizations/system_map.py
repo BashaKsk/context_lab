@@ -74,9 +74,9 @@ class BoxState:
 USER = Box("user", "User", "You.")
 QUESTION = Box("question", "User prompt", "Your message starts a run.")
 PLANNER = Box("planner", "Planner", "Plans the work and hands tasks to the workers.")
-KNOWLEDGE = Box("knowledge", "Knowledge", "This agent searches your documents.")
-CODING = Box("coding", "Coding", "This agent searches and explains source code.")
-RESEARCH = Box("research", "Research", "This agent searches the web and compares sources.")
+DOCUMENTS = Box("documents", "Documents", "This worker searches your documents.")
+CODE = Box("code", "Code", "This worker searches and explains source code.")
+WEB = Box("web", "Web", "This worker searches the web and compares sources.")
 VERIFIER = Box("verifier", "Verifier", "Checks the findings and can send work back once.")
 MODEL = Box("model", "Model", "Reads the context window and replies, or asks for a tool.", CONTEXT_PAGE)
 ANSWER = Box("answer", "Response", "The finished reply.")
@@ -100,9 +100,9 @@ HOOKS = (
     Box("save_memory", "Save memory", "Keeps lasting facts and rules for later chats.", MEMORY_PAGE),
 )
 DATA_SOURCES = (
-    Box("documents", "Documents", "The files you added.", RETRIEVAL_PAGE),
-    Box("code", "Code", "The source files you added or loaded.", RETRIEVAL_PAGE),
-    Box("web", "Web, GitHub", "Outside sources, used only after your yes."),
+    Box("source_documents", "Your files", "The files you added.", RETRIEVAL_PAGE),
+    Box("source_code", "Source code", "The source files you added or loaded.", RETRIEVAL_PAGE),
+    Box("source_web", "Web, GitHub", "Outside sources, used only after your yes."),
     Box("scratchpad", "Scratchpad", "Holds what was moved out of a window.", MEMORY_PAGE),
 )
 MEMORY = (
@@ -142,20 +142,20 @@ STEP_BOX = {
     "prepare": "planner",
     "load_memory": "load_memory",
     "save_memory": "save_memory",
-    "knowledge": "knowledge",
-    "coding": "coding",
-    "research": "research",
+    "documents": "documents",
+    "code": "code",
+    "web": "web",
 }
 TOOL_BOXES = {
-    "search_documents": ("search_documents", "documents"),
-    "get_surrounding_text": ("search_documents", "documents"),
-    "list_documents": ("search_documents", "documents"),
-    "list_files": ("search_code", "code"),
-    "grep_code": ("search_code", "code"),
-    "search_code": ("search_code", "code"),
-    "read_lines": ("search_code", "code"),
-    "load_github_repo": ("load_github", "web"),
-    "web_search": ("web_search", "web"),
+    "search_documents": ("search_documents", "source_documents"),
+    "get_surrounding_text": ("search_documents", "source_documents"),
+    "list_documents": ("search_documents", "source_documents"),
+    "list_files": ("search_code", "source_code"),
+    "grep_code": ("search_code", "source_code"),
+    "search_code": ("search_code", "source_code"),
+    "read_lines": ("search_code", "source_code"),
+    "load_github_repo": ("load_github", "source_web"),
+    "web_search": ("web_search", "source_web"),
     "read_scratchpad": ("read_scratchpad", "scratchpad"),
     "list_scratchpad": ("read_scratchpad", "scratchpad"),
     "find_tools": ("find_tools",),
@@ -205,9 +205,9 @@ BOXES = [
     PlacedBox(USER, 0, 63, 66, 44),
     PlacedBox(QUESTION, 84, 63, 103, 44),
     PlacedBox(PLANNER, 213, 63, 112, 44),
-    PlacedBox(KNOWLEDGE, 347, 41, 112, 34),
-    PlacedBox(CODING, 347, 78, 112, 34),
-    PlacedBox(RESEARCH, 347, 115, 112, 34),
+    PlacedBox(DOCUMENTS, 347, 41, 112, 34),
+    PlacedBox(CODE, 347, 78, 112, 34),
+    PlacedBox(WEB, 347, 115, 112, 34),
     PlacedBox(VERIFIER, 481, 63, 101, 44),
     *(placed for group in GROUPS for placed in _stack(group)),
     *_window(GROUPS[-1]),
@@ -227,7 +227,7 @@ def boxes_for(event: Event) -> tuple[str, ...]:
             return ("model", "answer") if event.role == "main" else ("model",)
         case RetrievalEvent():
             # A stage that is skipped does not mean that the search was.
-            return () if event.status == "skipped" else ("search_documents", "documents")
+            return () if event.status == "skipped" else ("search_documents", "source_documents")
         case CheckpointEvent():
             return ("short_term",)
         case ContextOperationEvent():

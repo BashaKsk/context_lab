@@ -37,7 +37,7 @@ class ScriptedModel(BaseChatModel):
         defaults = {
             "PlanIdea": {
                 "mode": "delegate",
-                "tasks": [{"agent": "knowledge", "objective": "Find how long refunds take"}],
+                "tasks": [{"agent": "documents", "objective": "Find how long refunds take"}],
                 "summary": "One search.",
             },
             "Review": {
@@ -87,7 +87,7 @@ def test_a_question_is_planned_researched_checked_and_answered():
     assert run.status == "completed", run.error
     assert "five days" in run.text
     assert [source.id for source in run.sources] == ["S1"]
-    assert events(session, run, PlanEvent)[-1].tasks[0].agent == "knowledge"
+    assert events(session, run, PlanEvent)[-1].tasks[0].agent == "documents"
     assert events(session, run, CritiqueEvent)[-1].verdict == "sufficient"
     assert {event.tool_name for event in events(session, run, ToolCallEvent)} == {"search_documents"}
 
@@ -102,7 +102,7 @@ def test_a_greeting_skips_the_agents():
 def test_the_verifier_can_send_work_back_only_once():
     weak = {
         "verdict": "insufficient", "unsupported": ["the number"], "conflicts": [], "summary": "Weak.",
-        "follow_ups": [{"agent": "knowledge", "objective": "Check the refund time again"}],
+        "follow_ups": [{"agent": "documents", "objective": "Check the refund time again"}],
     }  # fmt: skip
     session, run = ask(Review=weak)
     session.runs.wait(30)

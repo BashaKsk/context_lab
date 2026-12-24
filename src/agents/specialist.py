@@ -1,4 +1,4 @@
-"""The knowledge, coding and research agents. Each works in its own context window and hands back a finding."""
+"""The documents, code and web workers. Each works in its own context window and hands back a finding."""
 
 import logging
 
@@ -27,16 +27,16 @@ RULES = (
     "invent facts or sources. Finish with a short finding of a few sentences."
 )
 PROMPTS = {
-    "knowledge": (
-        "You are the knowledge agent. You answer from the user's documents. Search first. If the passages are "
+    "documents": (
+        "You are the documents agent. You answer from the user's documents. Search first. If the passages are "
         "weak, search again with other words, another strategy or the question split up. Stop when you have enough."
     ),
-    "coding": (
-        "You are the coding agent. You explain source code. Find the relevant code, read enough of it to be sure, "
+    "code": (
+        "You are the code agent. You explain source code. Find the relevant code, read enough of it to be sure, "
         "and explain how it works. Refer to files and lines as the sources name them. You cannot run code."
     ),
-    "research": (
-        "You are the research agent. You search the web and compare what independent sites say. State dates. Mark "
+    "web": (
+        "You are the web agent. You search the web and compare what independent sites say. State dates. Mark "
         "a claim as 'single source' when only one site supports it, and say so when sites disagree."
     ),
 }

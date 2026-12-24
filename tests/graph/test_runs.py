@@ -200,7 +200,7 @@ def test_documents_are_searched_and_cited(settings):
     blocks = model_call(session, run).context.blocks
     assert {block.trust for block in blocks if block.category == "retrieved_documents"} == {"untrusted"}
     states = map_states(session.events.events(run.run_id))
-    assert states["search_documents"].state == states["documents"].state == "completed"
+    assert states["search_documents"].state == states["source_documents"].state == "completed"
     assert states["window_retrieved_documents"].state == "completed"
 
 
