@@ -20,6 +20,7 @@ dependencies = [
     "langchain-text-splitters>=1.2,<2",
     "numpy>=2.5,<3",
     "py-rust-stemmers>=0.1.8,<0.2",
+    "httpx>=0.29,<0.30",
 ]
 
 [dependency-groups]
@@ -44,3 +45,6 @@ extend-exclude = ["*.md"]
 
 [tool.ruff.lint]
 select = ["E", "F", "I", "B", "UP", "SIM"]
+
+[tool.ruff.lint.pycodestyle]
+max-line-length = 125

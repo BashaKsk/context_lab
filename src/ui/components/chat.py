@@ -19,7 +19,7 @@ def without_images(text: str) -> str:
 
 def render_chat(runs: Sequence[Run], redactor: Redactor) -> None:
     if not runs:
-        st.caption("Ask something above. The map lights up as each part runs.")
+        st.caption("Ask something below. The map lights up as each part runs.")
     for run in runs:
         with st.chat_message("user"):
             st.text(run.question)
@@ -43,17 +43,28 @@ def render_sources(run: Run, redactor: Redactor) -> None:
     cited, unknown = check_citations(run.text, sources)
     with st.container(horizontal=True, gap="small"):
         for source_id in cited:
-            found = sources[source_id].found
-            with st.popover(source_id, help=found.chunk.label):
-                st.markdown("**Source passage**")
-                st.caption(found.chunk.label)
-                st.text(redactor.text(found.text))
+            source = sources[source_id]
+            with st.popover(source_id, help=source.label):
+                st.markdown(
+                    {"document": "**Source passage**", "code": "**Source code**", "web": "**Web page**"}[
+                        source.kind
+                    ]
+                )
+                st.caption(source.label)
+                if source.url:
+                    st.link_button("Open the page", source.url)
+                if source.kind == "code":
+                    st.code(redactor.text(source.text), language=None)
+                else:
+                    st.text(redactor.text(source.text))
+                scores = source.found.scores if source.found else ()
                 ranks = [
                     f"{SHORT_NAME[score.stage]} #{score.rank}"
-                    for score in found.scores
+                    for score in scores
                     if score.stage in SHORT_NAME
                 ]
-                st.caption("Ranked " + ", ".join(ranks))
+                if ranks:
+                    st.caption("Ranked " + ", ".join(ranks))
     if not cited:
         st.caption(f"{len(sources)} passages were sent, but the reply does not cite any.")
     elif len(cited) < len(sources):

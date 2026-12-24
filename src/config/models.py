@@ -92,6 +92,7 @@ def build_model(name: str, settings: Settings, *, thinking: str | None = None) -
         api_key=getattr(settings, profile.key_field),
         base_url=profile.base_url,
         timeout=settings.request_timeout_s,
+        max_retries=0,  # we retry ourselves, so that every attempt is shown
         stream_usage=True,  # off by default when base_url is set
         **options,
     )

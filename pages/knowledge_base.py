@@ -19,7 +19,7 @@ from src.schemas.rag import (
     SearchFilter,
     SearchSettings,
 )
-from src.ui.components.documents import local_model_notice, search_profile, upload_documents
+from src.ui.components.documents import answer_mode, local_model_notice, upload_documents
 from src.ui.components.layout import detail_header, live
 from src.ui.components.search_results import render_passages, render_ranks, render_stages
 from src.ui.state import get_local_models, get_session, get_settings, selected_model
@@ -76,9 +76,15 @@ def documents_tab() -> None:
                 if st.button("Remove", key=f"remove_{document.id}"):
                     knowledge.remove(document.id)
                     st.rerun()
+        if session.code.files:
+            with st.container(border=True, horizontal=True, vertical_alignment="center"):
+                st.text(f"{len(session.code.files):,} source files for the coding agent", width="stretch")
+                if st.button("Remove", key="remove_code"):
+                    session.code.clear()
+                    st.rerun()
     with right:
         local_model_notice(session, models)
-        search_profile(session, "retrieval_profile")
+        answer_mode(session, "retrieval_mode")
         index_form()
 
 
@@ -224,7 +230,7 @@ def tester_tab() -> None:
             options.error(error.errors()[0]["msg"].removeprefix("Value error, "))
         else:
             if use_clicked:
-                session.search = chosen
+                session.search, session.use_agents = chosen, False
                 options.success("The chat now searches this way.")
             elif question.strip():
                 st.session_state[RESULT] = run_test(question.strip(), chosen)
@@ -281,8 +287,9 @@ def latest_run_tab() -> None:
     with passages:
         st.markdown("**Passages sent to the model**")
         if run.sources:
-            render_ranks([source.found for source in run.sources])
-            render_passages([source.found for source in run.sources], session.redactor)
+            found = [source.found for source in run.sources if source.found]
+            render_ranks(found)
+            render_passages(found, session.redactor)
         else:
             st.caption("None in this run.")
 

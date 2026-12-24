@@ -6,12 +6,17 @@ import streamlit as st
 
 from src.events.models import (
     AgentEvent,
+    ApprovalEvent,
     BudgetEvent,
     CheckpointEvent,
     ContextOperationEvent,
+    CritiqueEvent,
     Event,
+    MemoryEvent,
     ModelCallEvent,
+    PlanEvent,
     RetrievalEvent,
+    RoutingEvent,
     RunEvent,
     ToolCallEvent,
 )
@@ -61,7 +66,7 @@ def describe(event: Event) -> tuple[str, str]:
         case RunEvent():
             return "Run", event.detail or event.question[:120]
         case AgentEvent():
-            return f"Step: {event.step}", event.explanation
+            return event.step.replace("_", " ").capitalize(), event.explanation
         case ModelCallEvent():
             parts = [f"{event.input_tokens} tokens in"]
             if event.output_tokens:
@@ -72,7 +77,10 @@ def describe(event: Event) -> tuple[str, str]:
                 parts.append("reply cut off at the output limit")
             if event.stop_reason == "refusal":
                 parts.append("the model declined to answer")
-            return f"Model call ({event.model.partition(':')[2]})", ", ".join(parts)
+            if event.error:
+                parts.append(event.error)
+            again = f", attempt {event.attempt}" if event.attempt > 1 else ""
+            return f"Model call: {event.step.replace('_', ' ')}{again}", ", ".join(parts)
         case RetrievalEvent():
             return f"Search: {STAGE_NAME[event.stage]}", event.explanation
         case CheckpointEvent():
@@ -84,6 +92,18 @@ def describe(event: Event) -> tuple[str, str]:
             return "Budget", event.action
         case ContextOperationEvent():
             return event.pattern.replace("_", " ").capitalize(), event.explanation
+        case PlanEvent():
+            tasks = "; ".join(f"{task.id} {task.agent}: {task.objective}" for task in event.tasks)
+            return "Plan", f"{event.explanation} {tasks}".strip()
+        case RoutingEvent():
+            return f"Route to {event.target}", event.explanation
+        case CritiqueEvent():
+            problems = " ".join([*event.problems, *event.conflicts])
+            return "Critic", f"{event.explanation} {problems}".strip()
+        case MemoryEvent():
+            return f"Memory {event.action} ({event.memory_kind})", event.explanation
+        case ApprovalEvent():
+            return f"Approval: {event.action.replace('_', ' ')}", event.explanation
     raise ValueError(f"no timeline text for {event.kind}")
 
 
@@ -92,7 +112,12 @@ def milliseconds(ms: float) -> str:
 
 
 def render_timeline(events: Sequence[Event]) -> None:
-    rows = latest_per_span(events)
+    # Steps that had nothing to do are on the Timeline page. Here they would hide what happened.
+    rows = [
+        event
+        for event in latest_per_span(events)
+        if not (event.status == "skipped" and isinstance(event, ContextOperationEvent))
+    ]
     if not rows:
         st.caption("Nothing has run yet.")
         return

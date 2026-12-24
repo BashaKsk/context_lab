@@ -1,4 +1,5 @@
-.map { position: relative; width: 100%; font-family: "Source Sans", "Source Sans Pro", sans-serif; }
+/* The map fills the top half of the window, under the title bar. */
+.map { position: relative; width: 100%; height: max(330px, calc(50vh - 66px)); font-family: "Source Sans", "Source Sans Pro", sans-serif; }
 .lane {
   position: absolute; left: 0; right: 0; box-sizing: border-box;
   background: #fbfcfd; border: 1px solid #e5e7eb; border-radius: 8px;

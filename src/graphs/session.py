@@ -11,9 +11,14 @@ from src.events.redaction import Redactor
 from src.events.snapshots import SnapshotStore
 from src.graphs.chat import build_chat_graph
 from src.graphs.runner import RunManager
+from src.memory.service import MemoryService
 from src.rag.knowledge import KnowledgeBase
 from src.rag.models import LocalModels
+from src.schemas.agents import RunOptions
+from src.schemas.engineering import ContextSettings
 from src.schemas.rag import ADVANCED, SearchSettings
+from src.scratchpad.store import Scratchpad
+from src.tools.codebase import CodeBase
 
 
 @dataclass
@@ -24,8 +29,14 @@ class SessionContext:
     snapshots: SnapshotStore
     checkpointer: InMemorySaver
     knowledge: KnowledgeBase
+    memory: MemoryService
+    scratchpad: Scratchpad
+    code: CodeBase
     runs: RunManager
-    search: SearchSettings | None = ADVANCED
+    use_agents: bool = True
+    search: SearchSettings | None = ADVANCED  # used when agents are off, or cannot run
+    context: ContextSettings = ContextSettings()
+    use_memory: bool = True
     conversation_id: str = field(default_factory=lambda: uuid4().hex[:8])
 
     @classmethod
@@ -36,6 +47,7 @@ class SessionContext:
         events = EventLog(redactor, settings.max_events)
         snapshots = SnapshotStore(redactor, settings.max_snapshots)
         checkpointer = InMemorySaver()
+        memory, scratchpad, code = MemoryService(session_id, local_models), Scratchpad(), CodeBase()
         return cls(
             session_id=session_id,
             redactor=redactor,
@@ -45,13 +57,27 @@ class SessionContext:
             knowledge=KnowledgeBase(
                 local_models, max_bytes=settings.max_upload_mb * 1_000_000, max_chunks=settings.max_chunks
             ),
+            memory=memory,
+            scratchpad=scratchpad,
+            code=code,
             runs=RunManager(
                 session_id=session_id,
                 graph=build_chat_graph(checkpointer),
                 events=events,
                 snapshots=snapshots,
                 local_models=local_models,
+                memory=memory,
+                scratchpad=scratchpad,
+                code=code,
             ),
+        )
+
+    def options(self) -> RunOptions:
+        return RunOptions(
+            mode="agents" if self.use_agents else "search",
+            search=self.search,
+            context=self.context,
+            memory=self.use_memory,
         )
 
     def new_conversation(self) -> None:

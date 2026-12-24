@@ -1,8 +1,4 @@
-"""The event contract between the engine and the screen. See docs/EVENT_SCHEMA.md.
-
-Kinds that belong to later phases (plan, routing, memory, critique, approval)
-are added in the phase that emits them.
-"""
+"""The event contract between the engine and the screen. See docs/EVENT_SCHEMA.md."""
 
 from datetime import UTC, datetime
 from enum import StrEnum
@@ -171,6 +167,54 @@ class ContextOperationEvent(EventBase):
     explanation: str
 
 
+class PlannedTask(Frozen):
+    id: str
+    agent: str
+    objective: str
+    depends_on: tuple[str, ...] = ()
+
+
+class PlanEvent(EventBase):
+    kind: Literal["plan"] = "plan"
+    tasks: tuple[PlannedTask, ...]
+    explanation: str
+
+
+class RoutingEvent(EventBase):
+    """Which way the graph went, and the rule that decided it."""
+
+    kind: Literal["routing"] = "routing"
+    source: str
+    target: str
+    reason: str
+    explanation: str
+
+
+class MemoryEvent(EventBase):
+    kind: Literal["memory"] = "memory"
+    action: Literal["read", "added", "updated", "replaced", "rejected", "deleted"]
+    memory_kind: Literal["semantic", "episodic", "procedural"]
+    record_ids: tuple[str, ...] = ()
+    explanation: str
+
+
+class CritiqueEvent(EventBase):
+    kind: Literal["critique"] = "critique"
+    verdict: Literal["sufficient", "insufficient"]
+    problems: tuple[str, ...] = ()
+    conflicts: tuple[str, ...] = ()
+    follow_ups: tuple[PlannedTask, ...] = ()
+    explanation: str
+
+
+class ApprovalEvent(EventBase):
+    kind: Literal["approval"] = "approval"
+    action: str
+    arguments: str
+    decision: Literal["waiting", "approve", "edit", "reject"]
+    explanation: str
+
+
 Event = Annotated[
     RunEvent
     | AgentEvent
@@ -179,7 +223,12 @@ Event = Annotated[
     | CheckpointEvent
     | ToolCallEvent
     | BudgetEvent
-    | ContextOperationEvent,
+    | ContextOperationEvent
+    | PlanEvent
+    | RoutingEvent
+    | MemoryEvent
+    | CritiqueEvent
+    | ApprovalEvent,
     Field(discriminator="kind"),
 ]
 event_adapter: TypeAdapter[Event] = TypeAdapter(Event)

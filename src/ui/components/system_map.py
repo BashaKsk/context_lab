@@ -4,7 +4,7 @@ from pathlib import Path
 import streamlit as st
 
 from src.events.models import Event
-from src.ui.visualizations.system_map import HEIGHT, map_data, page_for
+from src.ui.visualizations.system_map import map_data, page_for
 
 _HERE = Path(__file__).parent
 _component = st.components.v2.component(
@@ -16,6 +16,8 @@ _component = st.components.v2.component(
 
 
 def render_system_map(events: Sequence[Event]) -> None:
-    result = _component(key="system_map", data=map_data(events), height=HEIGHT, on_open_change=lambda: None)
+    result = _component(
+        key="system_map", data=map_data(events), height="content", on_open_change=lambda: None
+    )
     if result.open and (page := page_for(result.open)):
         st.switch_page(page)

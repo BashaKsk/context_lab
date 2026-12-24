@@ -10,19 +10,24 @@ from typing import Literal
 
 from src.events.models import (
     AgentEvent,
+    ApprovalEvent,
     BudgetEvent,
     CheckpointEvent,
     ContextOperationEvent,
+    CritiqueEvent,
     Event,
+    MemoryEvent,
     ModelCallEvent,
     PatternName,
+    PlanEvent,
     RetrievalEvent,
+    RoutingEvent,
     RunEvent,
     ToolCallEvent,
 )
 from src.schemas.rag import RetrievalStage
 
-BUILT_PHASE = 2
+BUILT_PHASE = 7
 
 AGENTS_PAGE = "pages/agent_graph.py"
 RETRIEVAL_PAGE = "pages/knowledge_base.py"
@@ -132,7 +137,15 @@ PATTERN_BOX: dict[PatternName, str] = {
     PatternName.QUARANTINE: "quarantine",
     PatternName.FAILURE_CHECK: "failure_check",
 }
-STEP_BOX = {"prepare": "assemble", "answer": "direct_answer"}
+STEP_BOX = {
+    "prepare": "assemble",
+    "load_memory": "load_memory",
+    "save_memory": "save_memory",
+    "knowledge": "knowledge",
+    "coding": "coding",
+    "research": "research",
+}
+OUTSIDE_TOOLS = ("web_search", "load_github_repo")
 
 # Layout, in chart units. y grows downward.
 _LEFT, _RIGHT = 112, 1000
@@ -189,7 +202,9 @@ def boxes_for(event: Event) -> tuple[str, ...]:
         case AgentEvent():
             return (STEP_BOX[event.step],)
         case ModelCallEvent(role="main"):
-            return ("final_context", "model", STEP_BOX[event.step])
+            return ("final_context", "model", "answer")
+        case ModelCallEvent(role="worker") if event.step in STEP_BOX:
+            return ("final_context", "model")
         case ModelCallEvent():
             return ("model",)
         case RetrievalEvent():
@@ -198,11 +213,26 @@ def boxes_for(event: Event) -> tuple[str, ...]:
         case CheckpointEvent():
             return ("short_term",)
         case ContextOperationEvent():
-            return (PATTERN_BOX[event.pattern],)
+            box_id = PATTERN_BOX[event.pattern]
+            if event.pattern in (PatternName.MEMORY_RETRIEVAL, PatternName.MEMORY_WRITE):
+                return ()  # the step itself already lights this box
+            return (box_id, "scratchpad") if event.scratchpad_refs else (box_id,)
         case BudgetEvent():
             return ("budget",)
         case ToolCallEvent():
-            return ("tool_registry",)
+            outside = event.tool_name in OUTSIDE_TOOLS and event.status != "skipped"
+            return ("tool_registry", "external") if outside else ("tool_registry",)
+        case PlanEvent():
+            return ("supervisor",)
+        case RoutingEvent():
+            direct = event.target == "answer" and event.source in ("load_memory", "plan")
+            return ("direct_answer",) if direct else ()
+        case CritiqueEvent():
+            return ("critic",)
+        case MemoryEvent():
+            return (event.memory_kind,)
+        case ApprovalEvent():
+            return ()
     raise ValueError(f"{event.kind} has no place on the map")
 
 
@@ -243,7 +273,7 @@ def map_states(events: Sequence[Event]) -> dict[str, BoxState]:
             states[box_id] = BoxState(
                 "completed" if done else event.status,
                 _note(box_id, event, times.get(box_id, 0)),
-                event.explanation if isinstance(event, RetrievalEvent) else "",
+                getattr(event, "explanation", ""),
             )
     return states
 

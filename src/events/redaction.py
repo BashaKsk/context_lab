@@ -45,7 +45,7 @@ _ID_FIELDS = frozenset(
     {
         "kind", "event_id", "timestamp", "run_id", "session_id", "task_id", "span_id", "parent_span_id",
         "dedupe_key", "namespace", "status", "snapshot_id", "block_id", "chunk_id",
-        "category", "method", "trust",
+        "category", "method", "trust", "retained", "source_ids", "result_id", "record_ids", "scratchpad_refs",
     }
 )  # fmt: skip
 

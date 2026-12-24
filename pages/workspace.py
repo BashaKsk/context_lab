@@ -1,17 +1,19 @@
-"""Everything on one screen: the system map, the chat, the context window and the timeline."""
+"""One full screen: the live map on top, and the context window, timeline and chat drawer below."""
 
 import streamlit as st
 
 from src.config.models import ModelConfigError
 from src.graphs.runner import RunInProgress
+from src.ui.components.approvals import render_approvals
 from src.ui.components.chat import render_chat
 from src.ui.components.context_panel import render_context_summary
-from src.ui.components.layout import live, top_bar
+from src.ui.components.layout import bottom_half, live, top_bar
+from src.ui.components.operations import render_changes
 from src.ui.components.system_map import render_system_map
 from src.ui.components.timeline import render_timeline
 from src.ui.state import get_session, get_settings, selected_model
 
-PANEL_HEIGHT = 300
+PANEL_HEIGHT = 300  # a starting size: bottom_half() fits the panels to the window
 
 settings = get_settings()
 session = get_session(settings)
@@ -27,17 +29,20 @@ def system_map() -> None:
 
 
 def chat() -> None:
-    with st.container(height=PANEL_HEIGHT, autoscroll=True):
+    with st.container(height=PANEL_HEIGHT, autoscroll=True, key="panel_chat"):
         render_chat(session.runs.runs(session.conversation_id), session.redactor)
+        render_approvals(session)
 
 
 def context() -> None:
-    with st.container(height=PANEL_HEIGHT):
-        render_context_summary(latest_events())
+    with st.container(height=PANEL_HEIGHT, key="panel_context"):
+        events = latest_events()
+        render_context_summary(events)
+        render_changes(events, session.snapshots)
 
 
 def timeline() -> None:
-    with st.container(height=PANEL_HEIGHT, autoscroll=True):
+    with st.container(height=PANEL_HEIGHT, autoscroll=True, key="panel_timeline"):
         render_timeline(latest_events())
 
 
@@ -59,7 +64,7 @@ def ask() -> None:
             model_name=selected_model(settings),
             settings=settings,
             corpus=session.knowledge.corpus,
-            search=session.search,
+            options=session.options(),
         )
     except (ModelConfigError, RunInProgress) as error:
         st.error(str(error))
@@ -67,16 +72,17 @@ def ask() -> None:
         st.rerun()
 
 
+bottom_half()
 top_bar(session, settings)
-ask()
 live(system_map, session, settings)
-left, middle, right = st.columns([5, 4, 4], gap="medium")
+left, middle, right = st.columns([4, 4, 3], gap="small")
 with left:
-    section("Chat", "pages/memory_inspector.py")
-    live(chat, session, settings)
-with middle:
     section("Context window", "pages/context_inspector.py")
     live(context, session, settings)
-with right:
+with middle:
     section("Timeline", "pages/timeline.py")
     live(timeline, session, settings)
+with right:
+    section("Chat", "pages/memory_inspector.py")
+    live(chat, session, settings)
+    ask()

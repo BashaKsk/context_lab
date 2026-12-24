@@ -2,7 +2,7 @@
 
 import json
 import threading
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 
 from langchain_core.language_models.chat_models import BaseChatModel
 from langchain_core.messages import AIMessage, BaseMessage
@@ -14,6 +14,20 @@ from src.events.models import ModelCallEvent, Usage
 from src.events.snapshots import SnapshotStore
 from src.events.tokens import estimate_tokens, scale_to_total
 from src.schemas.context import CategoryTokens, ContextBlock, ContextCategory, TokenCount
+
+ATTEMPTS = 3
+
+
+def can_retry(error: Exception) -> bool:
+    """Busy, overloaded or unreachable. A bad key or a bad request will not get better."""
+    status = getattr(error, "status_code", None)
+    name = type(error).__name__
+    return (
+        status == 429
+        or (isinstance(status, int) and status >= 500)
+        or "Timeout" in name
+        or "Connection" in name
+    )
 
 
 class UnusableReply(Exception):
@@ -31,6 +45,7 @@ class ModelCaller:
         emitter: EventEmitter,
         snapshots: SnapshotStore,
         cancelled: threading.Event,
+        on_usage: Callable[[int], None] = lambda tokens: None,
     ) -> None:
         self._model = model
         self._name = name
@@ -38,16 +53,29 @@ class ModelCaller:
         self._emitter = emitter
         self._snapshots = snapshots
         self._cancelled = cancelled
+        self._on_usage = on_usage
         self.is_demo = is_demo
 
     def stream(self, step: str, messages: Sequence[BaseMessage], blocks: Sequence[ContextBlock]) -> str:
         """Return the full reply. LangGraph forwards the words to the page as they arrive."""
-        with self._span(step, blocks) as (span, split):
+        for attempt in range(1, ATTEMPTS + 1):
+            shown = threading.Event()  # set once words reached the page: a second try would repeat them
+            try:
+                return self._stream_once(step, messages, blocks, attempt, shown)
+            except Exception as error:
+                if shown.is_set() or attempt == ATTEMPTS or not can_retry(error):
+                    raise
+                self._cancelled.wait(2 ** (attempt - 1))
+        raise AssertionError("unreachable")
+
+    def _stream_once(self, step, messages, blocks, attempt: int, shown: threading.Event) -> str:
+        with self._span(step, blocks, attempt=attempt) as (span, split):
             reply = None
             first_token_ms = None
             for chunk in self._model.stream(list(messages)):
                 if first_token_ms is None and chunk.text:
                     first_token_ms = span.elapsed_ms()
+                    shown.set()
                 reply = chunk if reply is None else reply + chunk
                 if self._cancelled.is_set():
                     span.finish(
@@ -58,8 +86,24 @@ class ModelCaller:
                     raise RunCancelled
             if reply is None:
                 raise RuntimeError("the model returned nothing")
-            span.finish(time_to_first_token_ms=first_token_ms, **_usage_fields(reply, split))
+            span.finish(time_to_first_token_ms=first_token_ms, **self._usage(reply, split))
         return reply.text
+
+    def around(self, step: str, blocks: Sequence[ContextBlock], call: Callable[[], AIMessage]) -> AIMessage:
+        """Capture and time a call that LangChain makes for us. Passing problems are tried again."""
+        for attempt in range(1, ATTEMPTS + 1):
+            if self._cancelled.is_set():
+                raise RunCancelled
+            try:
+                with self._span(step, blocks, attempt=attempt) as (span, split):
+                    reply = call()
+                    span.finish(**self._usage(reply, split))
+                return reply
+            except Exception as error:
+                if attempt == ATTEMPTS or not can_retry(error):
+                    raise
+                self._cancelled.wait(2 ** (attempt - 1))
+        raise AssertionError("unreachable")
 
     def structured[Answer: BaseModel](
         self,
@@ -72,20 +116,36 @@ class ModelCaller:
         # Function calling is the method DeepSeek supports. It needs thinking to be off.
         model = self._model.with_structured_output(schema, method="function_calling", include_raw=True)
         blocks = [*blocks, _tool_block(schema)]
-        for attempt in (1, 2):
+        unreadable = 0
+        for attempt in range(1, ATTEMPTS + 1):
             if self._cancelled.is_set():
                 raise RunCancelled
-            with self._span(step, blocks, attempt=attempt) as (span, split):
-                result = model.invoke(list(messages))
-                parsed, raw = result["parsed"], result["raw"]
-                fields = _usage_fields(raw, split)
-                if isinstance(parsed, schema):
-                    span.finish(**fields)
-                    return parsed
-                problem = result["parsing_error"]
-                kind = "wrong fields" if isinstance(problem, ValidationError) else "no usable data"
-                span.finish("failed", error=f"The reply had {kind}.", **fields)
+            try:
+                with self._span(step, blocks, attempt=attempt) as (span, split):
+                    result = model.invoke(list(messages))
+                    parsed, raw = result["parsed"], result["raw"]
+                    fields = self._usage(raw, split)
+                    if isinstance(parsed, schema):
+                        span.finish(**fields)
+                        return parsed
+                    problem = result["parsing_error"]
+                    kind = "wrong fields" if isinstance(problem, ValidationError) else "no usable data"
+                    span.finish("failed", error=f"The reply had {kind}.", **fields)
+            except Exception as error:
+                if attempt == ATTEMPTS or not can_retry(error):
+                    raise
+                self._cancelled.wait(2 ** (attempt - 1))
+                continue
+            unreadable += 1
+            if unreadable == 2:
+                break
         raise UnusableReply(step)
+
+    def _usage(self, reply: AIMessage, split: Sequence[CategoryTokens]) -> dict:
+        fields = _usage_fields(reply, split)
+        if usage := fields.get("usage"):
+            self._on_usage(usage.input_tokens + usage.output_tokens)
+        return fields
 
     def _span(self, step: str, blocks: Sequence[ContextBlock], attempt: int = 1):
         return _CallSpan(self, step, blocks, attempt)

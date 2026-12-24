@@ -2,8 +2,8 @@
 
 import re
 from collections.abc import Collection, Sequence
+from typing import Literal
 
-from src.config.models import QUESTION_MARK
 from src.events.tokens import estimate_tokens
 from src.schemas.context import ContextBlock, ContextCategory, Frozen
 from src.schemas.rag import RetrievedChunk
@@ -23,18 +23,25 @@ _CITATION = re.compile(r"\[(S\d+(?:\s*[,;]\s*S\d+)*)\]")
 
 class Source(Frozen):
     id: str  # S1, S2 and so on, valid for one answer
-    found: RetrievedChunk
+    kind: Literal["document", "code", "web"] = "document"
+    label: str
+    text: str
+    url: str | None = None
+    found: RetrievedChunk | None = None  # for documents: the chunk and its rank at every stage
 
 
 def number_sources(found: Sequence[RetrievedChunk]) -> list[Source]:
-    return [Source(id=f"S{number}", found=item) for number, item in enumerate(found, 1)]
+    return [
+        Source(id=f"S{number}", label=item.chunk.label, text=item.text, found=item)
+        for number, item in enumerate(found, 1)
+    ]
 
 
 def source_block(source: Source) -> ContextBlock:
-    label = source.found.chunk.label
+    label = source.label
     title = _TAG.sub("&lt;", label).replace('"', "'")
     # A document must not be able to close its own tag and pose as the user.
-    text = _TAG.sub("&lt;", source.found.text)
+    text = _TAG.sub("&lt;", source.text)
     content = f'<source id="{source.id}" title="{title}">\n{text}\n</source>'
     return ContextBlock(
         block_id=source.id,
@@ -44,10 +51,6 @@ def source_block(source: Source) -> ContextBlock:
         tokens=estimate_tokens(content),
         trust="untrusted",
     )
-
-
-def question_with_sources(question: str, blocks: Sequence[ContextBlock]) -> str:
-    return "\n\n".join(block.content for block in blocks) + QUESTION_MARK + question
 
 
 def check_citations(reply: str, known: Collection[str]) -> tuple[list[str], list[str]]:

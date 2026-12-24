@@ -3,13 +3,13 @@ const SVG = "http://www.w3.org/2000/svg";
 
 function build(map, data, open) {
   const across = (x) => `${(x / data.width) * 100}%`;
-  map.style.height = `${data.height}px`;
+  const down = (y) => `${(y / data.height) * 100}%`;
 
   for (const lane of data.lanes) {
     const element = document.createElement("div");
     element.className = "lane";
-    element.style.top = `${lane.top}px`;
-    element.style.height = `${lane.bottom - lane.top}px`;
+    element.style.top = down(lane.top);
+    element.style.height = down(lane.bottom - lane.top);
     const title = document.createElement("span");
     title.textContent = lane.title;
     element.append(title);
@@ -28,7 +28,7 @@ function build(map, data, open) {
     const head = document.createElement("div");
     head.className = "head";
     head.style.left = across(ends.x2);
-    head.style.top = `${ends.y2}px`;
+    head.style.top = down(ends.y2);
     map.append(head);
   }
 
@@ -38,8 +38,8 @@ function build(map, data, open) {
     button.dataset.id = box.id;
     button.style.left = across(box.x);
     button.style.width = across(box.width);
-    button.style.top = `${box.y}px`;
-    button.style.height = `${box.height}px`;
+    button.style.top = down(box.y);
+    button.style.height = down(box.height);
     const label = document.createElement("span");
     label.textContent = box.label;
     button.append(label, document.createElement("small"));

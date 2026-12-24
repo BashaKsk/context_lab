@@ -7,15 +7,30 @@ import streamlit as st
 from src.config.models import DEMO_MODEL, ModelConfigError, missing_key, model_choices
 from src.config.settings import Settings
 from src.graphs.session import SessionContext
-from src.ui.components.documents import documents_button
+from src.ui.components.documents import documents_button, settings_button
 from src.ui.state import select_model, selected_model
 
 WORKSPACE = "pages/workspace.py"
 
 
 def compact_page() -> None:
-    """Streamlit leaves a large gap above the page, which the workspace needs."""
-    st.html("<style>.stMainBlockContainer{padding-top:1.2rem;padding-bottom:1rem}</style>")
+    """Use the whole window: Streamlit leaves wide margins and a gap above the page."""
+    st.html(
+        "<style>.stMainBlockContainer{padding:.7rem 1rem .4rem;max-width:100%}"
+        ".stMainBlockContainer h3{padding:0}</style>"
+    )
+
+
+def bottom_half() -> None:
+    """Size the workspace panels to the lower half of the window. The chat leaves room for its input box."""
+    st.html(
+        "<style>"
+        ".stMainBlockContainer>.stVerticalBlock,.stMainBlockContainer>div>.stVerticalBlock{gap:.5rem}"
+        "[class*='st-key-panel_'],div:has(>[class*='st-key-panel_'])"
+        "{height:max(230px,calc(50vh - 64px))!important}"
+        ".st-key-panel_chat,div:has(>.st-key-panel_chat){height:max(170px,calc(50vh - 128px))!important}"
+        "</style>"
+    )
 
 
 def live(render: Callable[[], None], session: SessionContext, settings: Settings) -> None:
@@ -50,7 +65,9 @@ def top_bar(session: SessionContext, settings: Settings) -> None:
     busy = session.runs.active is not None
     options = model_choices(settings)
     current = selected_model(settings)
-    title, model, documents, new, stop = st.columns([3, 3, 3, 2, 2], vertical_alignment="center")
+    title, model, files, tune, evaluation, new, stop = st.columns(
+        [3, 3, 2, 2, 2, 2, 2], vertical_alignment="center"
+    )
     title.markdown("### ContextLab")
     choice = model.selectbox(
         "Model",
@@ -61,8 +78,12 @@ def top_bar(session: SessionContext, settings: Settings) -> None:
         label_visibility="collapsed",
     )
     select_model(choice)
-    with documents:
+    with files:
         documents_button(session)
+    with tune:
+        settings_button(session)
+    if evaluation.button("Evaluate", icon=":material/science:", width="stretch"):
+        st.switch_page("pages/evaluation_lab.py")
     if new.button("New chat", icon=":material/add:", disabled=busy, width="stretch"):
         session.new_conversation()
         st.rerun()

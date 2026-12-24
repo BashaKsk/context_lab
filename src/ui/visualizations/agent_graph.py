@@ -2,7 +2,15 @@
 
 from collections.abc import Sequence
 
-from src.events.models import Event
+from src.events.models import (
+    AgentEvent,
+    CritiqueEvent,
+    Event,
+    ModelCallEvent,
+    PlanEvent,
+    RetrievalEvent,
+    RoutingEvent,
+)
 
 _COLOR = {
     "started": ("#2563EB", "#FFFFFF"),
@@ -13,8 +21,31 @@ _COLOR = {
 }
 
 
+def node_of(event: Event) -> str | None:
+    match event:
+        case AgentEvent():
+            return event.step
+        case PlanEvent():
+            return "plan"
+        case CritiqueEvent():
+            return "critic"
+        case RetrievalEvent(agent_name="supervisor"):
+            return "retrieve"
+        case ModelCallEvent(role="main"):
+            return "answer"
+        case RoutingEvent(source="gather"):
+            return "gather"
+    return None
+
+
 def agent_graph_dot(edges: Sequence[tuple[str, str]], events: Sequence[Event]) -> str:
-    status = {event.step: event.status for event in events}
+    status: dict[str, str] = {}
+    times: dict[str, set[str]] = {}
+    for event in events:
+        if node := node_of(event):
+            status[node] = event.status
+            if not isinstance(event, RetrievalEvent):
+                times.setdefault(node, set()).add(event.span_id)
     lines = [
         "digraph {",
         'rankdir=LR; bgcolor="transparent";',
@@ -23,6 +54,8 @@ def agent_graph_dot(edges: Sequence[tuple[str, str]], events: Sequence[Event]) -
     ]
     for node in dict.fromkeys(node for edge in edges for node in edge):
         fill, text = _COLOR.get(status.get(node, ""), ("#FFFFFF", "#1F2937"))
-        lines.append(f'"{node}" [label="{node.strip("_")}" fillcolor="{fill}" fontcolor="{text}"];')
+        repeats = len(times.get(node, ()))
+        label = node.strip("_").replace("_", " ") + (f" ×{repeats}" if repeats > 1 else "")
+        lines.append(f'"{node}" [label="{label}" fillcolor="{fill}" fontcolor="{text}"];')
     lines += [f'"{source}" -> "{target}";' for source, target in edges]
     return "\n".join([*lines, "}"])

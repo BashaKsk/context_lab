@@ -10,10 +10,13 @@ from src.rag.ingestion import DocumentError, parse_document
 from src.rag.knowledge import KnowledgeLimitError
 from src.rag.models import LocalModels
 from src.schemas.rag import PROFILES
+from src.tools.codebase import CODE_SUFFIXES, CodeError
+from src.ui.components.operations import context_settings_form
 
 _MESSAGES = "documents_messages"
 _UPLOADS = "documents_uploads"
-OFF = "Off"
+AGENTS = "Agents"
+OFF = "No search"
 CUSTOM = "Custom"
 
 
@@ -24,8 +27,8 @@ def upload_documents(session: SessionContext, place: str) -> None:
     # A new key empties the box after each upload.
     number = st.session_state.get(_UPLOADS, 0)
     files = st.file_uploader(
-        "Add PDF, Markdown or text files",
-        type=["pdf", "md", "markdown", "txt"],
+        "Add documents or source code",
+        type=["pdf", "md", "markdown", "txt", *(suffix[1:] for suffix in CODE_SUFFIXES)],
         accept_multiple_files=True,
         key=f"upload_{place}_{number}",
     )
@@ -42,6 +45,14 @@ def upload_documents(session: SessionContext, place: str) -> None:
 def _add(session: SessionContext, files: list[tuple[str, bytes]]) -> None:
     messages, documents = [], []
     for name, data in files:
+        if name.lower().endswith(CODE_SUFFIXES):
+            try:
+                session.code.add_upload(name, data)
+            except CodeError as error:
+                messages.append(("error", str(error)))
+            else:
+                messages.append(("success", f"{name} is ready for the coding agent."))
+            continue
         try:
             document = parse_document(name, data)
         except DocumentError as error:
@@ -88,19 +99,25 @@ def local_model_notice(session: SessionContext, models: LocalModels) -> None:
                 st.rerun()
 
 
-def search_profile(session: SessionContext, key: str) -> None:
-    names = {OFF: None, **PROFILES}
-    current = next((name for name, value in names.items() if value == session.search), CUSTOM)
-    options = [*names, *([CUSTOM] if current == CUSTOM else [])]
+def answer_mode(session: SessionContext, key: str) -> None:
+    """Agents, or one fixed search. The fixed search also runs when agents cannot."""
+    fixed = {**PROFILES, OFF: None}
+    current = AGENTS if session.use_agents else next(
+        (name for name, value in fixed.items() if value == session.search), CUSTOM
+    )  # fmt: skip
+    options = [AGENTS, *fixed, *([CUSTOM] if current == CUSTOM else [])]
     choice = st.segmented_control(
-        "How the chat searches them", options, default=current, key=f"{key}_{current}"
+        "How questions are answered", options, default=current, key=f"{key}_{current}"
     )
-    if choice in names and choice != current:
-        session.search = names[choice]
+    if choice is not None and choice != current:
+        session.use_agents = choice == AGENTS
+        if choice in fixed:
+            session.search = fixed[choice]
         st.rerun()
     st.caption(
         {
-            OFF: "The chat ignores your documents.",
+            AGENTS: "A supervisor plans, agents search in their own contexts, and a critic checks the result.",
+            OFF: "Straight to the model. Your documents are ignored.",
             "Vanilla": "One search by meaning, always the top 4 passages.",
             "Advanced": "Better question, two kinds of search, reranking, then only the useful sentences.",
             CUSTOM: "Your own choice of steps, set in the search tester.",
@@ -109,9 +126,14 @@ def search_profile(session: SessionContext, key: str) -> None:
 
 
 def documents_button(session: SessionContext) -> None:
-    count = len(session.knowledge.corpus.documents)
-    with st.popover(f"Documents ({count})", icon=":material/library_books:", width="stretch"):
+    count = len(session.knowledge.corpus.documents) + len(session.code.files)
+    with st.popover(f"Files ({count})", icon=":material/library_books:", width="stretch"):
         upload_documents(session, "workspace")
-        if count:
-            search_profile(session, "workspace_profile")
         st.page_link("pages/knowledge_base.py", label="Open the Retrieval page")
+
+
+def settings_button(session: SessionContext) -> None:
+    with st.popover("Settings", icon=":material/tune:", width="stretch"):
+        answer_mode(session, "workspace_mode")
+        session.use_memory = st.toggle("Remember things between chats", session.use_memory, key="use_memory")
+        context_settings_form(session)
