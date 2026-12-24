@@ -41,7 +41,8 @@ def _render_answer(run: Run, events: Sequence[Event], redactor: Redactor, *, new
         st.markdown(without_images(run.text))
     if run.is_active:
         st.html(working_html(events, seconds))
-    elif run.status == "cancelled":
+        return  # the steps are shown once the answer is finished
+    if run.status == "cancelled":
         st.caption("Stopped by you.")
     elif run.status == "failed":
         st.error(run.error or "The run failed.")

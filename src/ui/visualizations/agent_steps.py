@@ -65,7 +65,6 @@ _STYLE = """<style>
 .working{display:flex;gap:9px;align-items:center;font-size:14px;color:#374151;padding:2px 0}
 .spin{flex:none;box-sizing:border-box;display:inline-block;width:15px;height:15px;border-radius:50%;
 border:2px solid #cbd8f5;border-top-color:#2f5fd0;animation:agent-spin 1s linear infinite}
-.steps .spin{width:11px;height:11px}
 @keyframes agent-spin{to{transform:rotate(360deg)}}
 </style>"""
 
@@ -184,14 +183,12 @@ def steps_html(events: Sequence[Event], started_at: datetime, seconds: float, *,
     found = steps(events)
     if not found:
         return ""
-    active = events[-1].kind != "run"
     rows = []
     for step in found:
         after = max(0.0, (step.at - started_at).total_seconds())
-        time = _spin(seconds) if step.running and active else f"{after:.1f}s"
         rows.append(
             f'<div class="step"><span class="tag{" bad" if step.failed else ""}">{escape(step.tag)}</span>'
-            f'<span>{escape(step.title)}</span><span class="time">{time}</span></div>'
+            f'<span>{escape(step.title)}</span><span class="time">{after:.1f}s</span></div>'
         )
         if step.detail:
             rows.append(f'<div class="more">{escape(step.detail)}</div>')
