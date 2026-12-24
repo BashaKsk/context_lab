@@ -1,0 +1,40 @@
+[project]
+name = "contextlab"
+version = "0.1.0"
+description = "Observable agentic RAG playground: watch context engineering happen"
+readme = "README.md"
+requires-python = ">=3.12,<3.13"
+dependencies = [
+    "langchain>=1.7.1,<1.8",
+    "langchain-core>=1.9.6,<2",
+    "langgraph>=1.3.6,<1.4",
+    "langchain-anthropic>=1.9.3,<2",
+    "langchain-openai>=1.8.11,<2",
+    "streamlit>=1.69.0,<2",
+    "pydantic>=2.14.4,<3",
+    "pydantic-settings>=2.16.4,<3",
+    "plotly>=7.3.0,<8",
+]
+
+[dependency-groups]
+dev = ["pytest>=9.2.0,<10", "pytest-cov>=7.1.0,<8", "ruff>=0.17.8,<0.18"]
+
+[tool.uv]
+package = false
+
+[tool.pytest.ini_options]
+pythonpath = ["."]
+testpaths = ["tests"]
+addopts = "-m 'not live'"
+markers = [
+    "live: calls a real model provider and costs money",
+    "real_speed: keeps the demo model's typing delay",
+]
+
+[tool.ruff]
+line-length = 110
+target-version = "py312"
+extend-exclude = ["*.md"]
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "B", "UP", "SIM"]

@@ -1,0 +1,72 @@
+"""Page furniture shared by the workspace and the detail pages."""
+
+from collections.abc import Callable
+
+import streamlit as st
+
+from src.config.models import DEMO_MODEL, ModelConfigError, missing_key
+from src.config.settings import Settings
+from src.graphs.session import SessionContext
+from src.ui.state import select_model, selected_model
+
+WORKSPACE = "pages/workspace.py"
+
+
+def compact_page() -> None:
+    """Streamlit leaves a large gap above the page, which the workspace needs."""
+    st.html("<style>.stMainBlockContainer{padding-top:1.2rem;padding-bottom:1rem}</style>")
+
+
+def live(render: Callable[[], None], session: SessionContext, settings: Settings) -> None:
+    """Redraw `render` while a run is active, then once more when it ends."""
+    was_active = session.runs.active is not None
+
+    def body() -> None:
+        if was_active and session.runs.active is None:
+            st.rerun()
+        render()
+
+    st.fragment(body, run_every=settings.poll_interval_s if was_active else None)()
+
+
+def detail_header(title: str, summary: str) -> None:
+    st.page_link(WORKSPACE, label="Back to workspace", icon=":material/arrow_back:")
+    st.header(title)
+    st.caption(summary)
+
+
+def coming_in_phase(phase: int, items: list[str]) -> None:
+    with st.container(border=True):
+        st.markdown(f"**Arrives in Phase {phase}**")
+        st.markdown("\n".join(f"- {item}" for item in items))
+
+
+def _model_label(name: str) -> str:
+    return "Offline demo, no AI" if name == DEMO_MODEL else name.partition(":")[2]
+
+
+def top_bar(session: SessionContext, settings: Settings) -> None:
+    busy = session.runs.active is not None
+    options = [DEMO_MODEL, *dict.fromkeys([settings.main_model, settings.utility_model])]
+    current = selected_model()
+    title, model, new, stop = st.columns([4, 4, 2, 2], vertical_alignment="center")
+    title.markdown("### ContextLab")
+    choice = model.selectbox(
+        "Model",
+        options,
+        index=options.index(current) if current in options else 0,
+        format_func=_model_label,
+        disabled=busy,
+        label_visibility="collapsed",
+    )
+    select_model(choice)
+    if new.button("New chat", icon=":material/add:", disabled=busy, width="stretch"):
+        session.new_conversation()
+        st.rerun()
+    if stop.button("Stop", icon=":material/stop_circle:", disabled=not busy, width="stretch"):
+        session.runs.cancel()
+    try:
+        if variable := missing_key(choice, settings):
+            st.warning(f"Add `{variable}` to the `.env` file, then refresh this page.")
+    except ModelConfigError as error:
+        st.error(str(error))

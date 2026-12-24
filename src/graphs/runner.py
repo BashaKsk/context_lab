@@ -1,0 +1,181 @@
+"""Runs a graph in a worker thread, so the page can rerun without stopping it.
+
+Streamlit commands do not work in this thread, so nothing here may call them.
+"""
+
+import logging
+import threading
+from collections.abc import Callable
+from dataclasses import dataclass, field
+from datetime import UTC, datetime
+from typing import Literal
+from uuid import uuid4
+
+from langchain_core.language_models.chat_models import BaseChatModel
+from langchain_core.messages import AIMessageChunk, AnyMessage, HumanMessage
+from langgraph.graph.state import CompiledStateGraph
+
+from src.config.models import DEMO_MODEL, build_model, describe_error
+from src.config.settings import Settings
+from src.events.emitter import EventEmitter
+from src.events.log import EventLog
+from src.events.models import RunEvent
+from src.events.snapshots import SnapshotStore
+from src.graphs.context import RunCancelled, RunContext
+
+logger = logging.getLogger(__name__)
+
+RunStatus = Literal["running", "completed", "cancelled", "failed"]
+STREAM_MODES = ["custom", "messages", "tools", "updates", "checkpoints"]
+
+
+class RunInProgress(Exception):
+    pass
+
+
+@dataclass
+class Run:
+    run_id: str
+    conversation_id: str
+    question: str
+    model_name: str
+    status: RunStatus = "running"
+    error: str | None = None
+    started_at: datetime = field(default_factory=lambda: datetime.now(UTC))
+    cancel: threading.Event = field(default_factory=threading.Event)
+    _parts: list[str] = field(default_factory=list)
+
+    @property
+    def is_demo_model(self) -> bool:
+        return self.model_name == DEMO_MODEL
+
+    @property
+    def is_active(self) -> bool:
+        return self.status == "running"
+
+    @property
+    def text(self) -> str:
+        return "".join(self._parts)
+
+
+class RunManager:
+    """One active run per session."""
+
+    def __init__(
+        self,
+        *,
+        session_id: str,
+        graph: CompiledStateGraph,
+        events: EventLog,
+        snapshots: SnapshotStore,
+        model_factory: Callable[[str, Settings], BaseChatModel] = build_model,
+    ) -> None:
+        self._session_id = session_id
+        self._graph = graph
+        self._events = events
+        self._snapshots = snapshots
+        self._model_factory = model_factory
+        self._runs: list[Run] = []
+        self._thread: threading.Thread | None = None
+        self._lock = threading.Lock()
+
+    @property
+    def active(self) -> Run | None:
+        with self._lock:
+            return next((run for run in reversed(self._runs) if run.is_active), None)
+
+    def runs(self, conversation_id: str) -> list[Run]:
+        with self._lock:
+            return [run for run in self._runs if run.conversation_id == conversation_id]
+
+    def saved_messages(self, conversation_id: str) -> list[AnyMessage]:
+        """Short-term memory: the messages LangGraph has saved for this chat."""
+        config = {"configurable": {"thread_id": self._thread_id(conversation_id)}}
+        return list(self._graph.get_state(config).values.get("messages", []))
+
+    def edges(self) -> list[tuple[str, str]]:
+        """The compiled graph's own edges, for drawing."""
+        return [(edge.source, edge.target) for edge in self._graph.get_graph().edges]
+
+    def _thread_id(self, conversation_id: str) -> str:
+        return f"{self._session_id}:{conversation_id}"
+
+    def start(self, question: str, *, conversation_id: str, model_name: str, settings: Settings) -> Run:
+        """Raises ModelConfigError before anything starts if the model cannot be built."""
+        model = self._model_factory(model_name, settings)
+        run = Run(f"run_{uuid4().hex[:10]}", conversation_id, question, model_name)
+        with self._lock:
+            if any(existing.is_active for existing in self._runs):
+                raise RunInProgress("Wait for the current answer, or stop it first.")
+            self._runs.append(run)
+        self._thread = threading.Thread(target=self._work, args=(run, model), name=run.run_id, daemon=True)
+        self._thread.start()
+        return run
+
+    def cancel(self) -> None:
+        if run := self.active:
+            run.cancel.set()
+
+    def wait(self, timeout: float | None = None) -> None:
+        if self._thread:
+            self._thread.join(timeout)
+
+    def _work(self, run: Run, model: BaseChatModel) -> None:
+        emitter = EventEmitter(
+            self._events.append, run_id=run.run_id, session_id=self._session_id, agent_name="run"
+        )
+        status: RunStatus = "failed"
+        try:
+            with emitter.span(
+                RunEvent, "run", question=run.question, model=run.model_name, is_demo_model=run.is_demo_model
+            ) as span:
+                try:
+                    self._consume(run, model, emitter)
+                    status = "completed"
+                except RunCancelled:
+                    status = "cancelled"
+                except Exception as error:
+                    run.error = describe_error(error)
+                    # The provider's own message can contain request details, so only the type is logged.
+                    logger.error("run %s failed: %s", run.run_id, type(error).__name__)
+                span.finish(status, detail=run.error)
+        finally:
+            # Set last: the page stops polling once this is no longer "running".
+            run.status = status
+
+    def _consume(self, run: Run, model: BaseChatModel, emitter: EventEmitter) -> None:
+        context = RunContext(
+            run_id=run.run_id,
+            session_id=self._session_id,
+            model=model,
+            model_name=run.model_name,
+            is_demo_model=run.is_demo_model,
+            snapshots=self._snapshots,
+            cancelled=run.cancel,
+        )
+        parts = self._graph.stream(
+            {"messages": [HumanMessage(run.question)]},
+            {
+                "configurable": {"thread_id": self._thread_id(run.conversation_id)},
+                "recursion_limit": 60,
+            },
+            context=context,
+            stream_mode=STREAM_MODES,
+            subgraphs=True,
+            version="v2",
+        )
+        checkpoints = 0
+        for part in parts:
+            if part["type"] == "custom" and "event" in part["data"]:
+                event = part["data"]["event"]
+                namespace = tuple(part["ns"])
+                # Parallel subgraphs can reach the same step, so the namespace is part of the key.
+                key = "|".join([*namespace, event.dedupe_key])
+                self._events.append(event.model_copy(update={"namespace": namespace, "dedupe_key": key}))
+            elif part["type"] == "messages":
+                token, _ = part["data"]
+                if isinstance(token, AIMessageChunk) and token.text:
+                    run._parts.append(token.text)
+            elif part["type"] == "checkpoints" and not part["ns"]:
+                checkpoints += 1
+                emitter.checkpoint(checkpoints, len(part["data"]["values"].get("messages", [])))
