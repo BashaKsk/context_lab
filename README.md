@@ -51,7 +51,7 @@ Add the sample documents first: **Files**, then "Try it with ContextLab's own de
 | Ask or do | Look at |
 |---|---|
 | "Hello" | The planner answers directly. No agent starts |
-| "Why does removing a document rebuild the index?" | Knowledge agent, search stages, judge, a citation you can open |
+| "Why does removing a document rebuild the index?" | Knowledge agent, search stages, verifier, a citation you can open |
 | "What is the phone number of the author?" | A plain "not found" |
 | Upload a `.py` file, then ask how it works | Coding agent, with files and lines |
 | "Explain how github.com/owner/name is organised" | A question for your yes, then the download |

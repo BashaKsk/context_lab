@@ -77,7 +77,7 @@ PLANNER = Box("planner", "Planner", "Plans the work and hands tasks to the worke
 KNOWLEDGE = Box("knowledge", "Knowledge", "This agent searches your documents.")
 CODING = Box("coding", "Coding", "This agent searches and explains source code.")
 RESEARCH = Box("research", "Research", "This agent searches the web and compares sources.")
-JUDGE = Box("judge", "Judge", "Checks the findings and can send work back once.")
+VERIFIER = Box("verifier", "Verifier", "Checks the findings and can send work back once.")
 MODEL = Box("model", "Model", "Reads the context window and replies, or asks for a tool.", CONTEXT_PAGE)
 ANSWER = Box("answer", "Response", "The finished reply.")
 
@@ -208,7 +208,7 @@ BOXES = [
     PlacedBox(KNOWLEDGE, 347, 41, 112, 34),
     PlacedBox(CODING, 347, 78, 112, 34),
     PlacedBox(RESEARCH, 347, 115, 112, 34),
-    PlacedBox(JUDGE, 481, 63, 101, 44),
+    PlacedBox(VERIFIER, 481, 63, 101, 44),
     *(placed for group in GROUPS for placed in _stack(group)),
     *_window(GROUPS[-1]),
     PlacedBox(MODEL, 860, 55, 140, 60),
@@ -239,7 +239,7 @@ def boxes_for(event: Event) -> tuple[str, ...]:
         case PlanEvent():
             return ("planner",)
         case CritiqueEvent():
-            return ("judge",)
+            return ("verifier",)
         case RoutingEvent():
             return ()
         case MemoryEvent():
@@ -339,7 +339,7 @@ def _lines() -> list[dict]:
         across(right("user"), _BY_ID["question"].x, middle),
         across(right("question"), harness.x, middle),
         across(right("planner"), workers.x, middle),
-        across(workers.x + workers.width, _BY_ID["judge"].x, middle),
+        across(workers.x + workers.width, _BY_ID["verifier"].x, middle),
         across(harness.x + harness.width, window.x, middle),
         across(window.x + window.width, _BY_ID["model"].x, middle),
     ]

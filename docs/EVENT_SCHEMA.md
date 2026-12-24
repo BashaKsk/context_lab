@@ -25,7 +25,7 @@ events), `messages` (the answer as it is written) and `checkpoints` (chat saves)
 2. **The books must balance.** Every item is kept, removed, moved out or transformed.
 3. **No change is reported as no change**, with the reason.
 4. **Every count says how it was obtained.**
-5. **Explanations of context steps come from templates** filled with measured values. The plan's and the judge's one-line
+5. **Explanations of context steps come from templates** filled with measured values. The plan's and the verifier's one-line
    summaries are written by the model.
 6. **No private reasoning** is stored or shown.
 

@@ -152,7 +152,7 @@ Without the two local models (about 147 MB, downloaded only when the user clicks
 skipped and keyword search takes over. The page says so.
 
 **Citations.** Sources get short ids such as `[S3]`. Code checks that every cited id was really sent. In agents mode the
-judge also judges whether the source supports the claim.
+verifier also judges whether the source supports the claim.
 
 ---
 
@@ -161,7 +161,7 @@ judge also judges whether the source supports the claim.
 | Role | Used for | Thinking |
 |---|---|---|
 | main | The final answer | `CONTEXTLAB_THINKING`, "low" by default |
-| worker | Planning, agents, judge: the main model's name | off |
+| worker | Planning, agents, verifier: the main model's name | off |
 | utility | Rewriting, grading, compaction, memory extraction, the evaluation's judge | off |
 
 The default for all three is `deepseek:deepseek-flash`. For deployment, set `CONTEXTLAB_MAIN_MODEL` to
@@ -210,7 +210,7 @@ src/memory/               long-term memory, extraction
 src/scratchpad/           originals of what left a window
 src/tools/                registry, catalog, code reader, web search
 src/middleware/           ObservedAgent
-src/agents/               specialists, planner and judge
+src/agents/               specialists, planner and verifier
 src/graphs/               planner graph, runner, session, run board
 src/evaluation/           questions, metrics, judge, runner
 src/ui/                   components and pictures

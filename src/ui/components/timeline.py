@@ -96,7 +96,7 @@ def describe(event: Event) -> tuple[str, str]:
             return f"Route to {event.target}", event.explanation
         case CritiqueEvent():
             problems = " ".join([*event.problems, *event.conflicts])
-            return "Judge", f"{event.explanation} {problems}".strip()
+            return "Verifier", f"{event.explanation} {problems}".strip()
         case MemoryEvent():
             return f"Memory {event.action} ({event.memory_kind})", event.explanation
         case ApprovalEvent():

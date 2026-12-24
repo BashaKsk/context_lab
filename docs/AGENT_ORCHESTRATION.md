@@ -20,9 +20,9 @@ flowchart TB
   plan -. Send .-> knowledge & coding & research
   knowledge & coding & research --> gather
   gather -. more tasks .-> knowledge & coding & research
-  gather --> judge
-  judge -. follow-ups .-> knowledge & coding & research
-  judge --> answer --> save_memory --> E([end])
+  gather --> verifier
+  verifier -. follow-ups .-> knowledge & coding & research
+  verifier --> answer --> save_memory --> E([end])
 ```
 
 Nodes decide and record a `routing` event. The edge function only turns that decision into the next step.
@@ -34,7 +34,7 @@ The offline demo model cannot plan, so in agents mode it falls back to the fixed
 ## 2. State
 
 `messages` holds the visible chat. Everything else belongs to one question and is reset at its start: route,
-memories, sources, tasks, findings, judge rounds and gaps. Tasks and findings merge **by id**, so parallel agents
+memories, sources, tasks, findings, verifier rounds and gaps. Tasks and findings merge **by id**, so parallel agents
 cannot overwrite each other and a repeated step does not add a copy.
 
 What is shared by the agents of one run, such as counters, limits and numbered sources, sits on the `RunBoard`.
@@ -50,7 +50,7 @@ LangGraph runs a paused step again from its start, so these must not live in the
 | Knowledge | Agent | Searches documents, up to 3 times, changing words or strategy when results are weak |
 | Coding | Agent | Lists, greps, searches and reads code, uploaded or from a public GitHub repository |
 | Research | Agent | Searches the web, compares independent sites, marks single-source claims |
-| Judge | Node | Checks findings against their sources and can ask for 2 follow-up tasks |
+| Verifier | Node | Checks findings against their sources and can ask for 2 follow-up tasks |
 | Memory | Two nodes and a service | Reads before, writes after |
 
 The model proposes a plan, and code checks it: only agents that can work now, at most 5 tasks, and a task can only
@@ -60,7 +60,7 @@ github.com link. Research is offered only with a Tavily key.
 **An agent sees only its task** and the findings of tasks it waited for. It never sees the chat, the plan or other
 agents. It hands back a short text with source ids. Code checks those ids.
 
-The **judge** starts with checks in code (cited ids exist, gaps were named), then asks the model whether the sources
+The **verifier** starts with checks in code (cited ids exist, gaps were named), then asks the model whether the sources
 support the claims. After 2 rounds the answer goes out with its gaps named.
 
 ---
@@ -118,7 +118,7 @@ and the refusals run before the pause, in one place.
 | Model calls per agent | 8 | The last one must give a finding |
 | Tool calls per agent | 12 | As above |
 | Document searches per task | 3 | The agent answers with what it has |
-| Judge rounds | 2 | The answer names its gaps |
+| Verifier rounds | 2 | The answer names its gaps |
 | Time per question | 180 s | No new tasks; agents finish |
 | Tokens per question | 150,000 | As above |
 | LangGraph recursion limit | 60 | A safety net that should never be reached |

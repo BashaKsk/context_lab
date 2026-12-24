@@ -99,7 +99,7 @@ def test_a_greeting_skips_the_agents():
     assert events(session, run, CritiqueEvent) == []
 
 
-def test_the_judge_can_send_work_back_only_once():
+def test_the_verifier_can_send_work_back_only_once():
     weak = {
         "verdict": "insufficient", "unsupported": ["the number"], "conflicts": [], "summary": "Weak.",
         "follow_ups": [{"agent": "knowledge", "objective": "Check the refund time again"}],

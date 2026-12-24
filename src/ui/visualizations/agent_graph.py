@@ -28,7 +28,7 @@ def node_of(event: Event) -> str | None:
         case PlanEvent():
             return "plan"
         case CritiqueEvent():
-            return "judge"
+            return "verifier"
         case RetrievalEvent(agent_name="planner"):
             return "retrieve"
         case ModelCallEvent(role="main"):
