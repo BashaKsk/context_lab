@@ -26,7 +26,10 @@ def fit_panels() -> None:
     st.html(
         "<style>"
         ".stMainBlockContainer .stVerticalBlock{gap:.5rem}"
-        ".st-key-panel_chat,div:has(>.st-key-panel_chat){height:max(300px,calc(100vh - 124px))!important}"
+        ".st-key-panel_chat,div:has(>.st-key-panel_chat){height:max(300px,calc(100vh - 94px))!important}"
+        # One line, as high as the buttons beside it.
+        ".st-key-app_title h3{line-height:40px;white-space:nowrap}"
+        ".st-key-app_title [data-testid=stMarkdownContainer]{margin:0}"
         # Streamlit fixes the height through the flex size, which would win over the rule above.
         "div:has(>.st-key-panel_chat){flex:0 0 auto!important}"
         "[class*='st-key-sources_'] button{border-radius:999px;min-height:0;padding:.1rem .7rem}"
@@ -72,7 +75,7 @@ def top_bar(session: SessionContext, settings: Settings) -> None:
     title, model, files, tune, evaluation, new, stop = st.container(key="top_bar").columns(
         [132, 146, 124, 134, 118, 121, 95], vertical_alignment="center", gap="xsmall"
     )
-    title.container(key="app_title").markdown("### ContextLab")
+    title.container(key="app_title").subheader("ContextLab", anchor=False)
     choice = model.selectbox(
         "Model",
         options,

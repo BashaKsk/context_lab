@@ -31,12 +31,6 @@ def chat() -> None:
         render_approvals(session)
 
 
-def section(title: str, page: str) -> None:
-    with st.container(horizontal=True, horizontal_alignment="distribute", vertical_alignment="center"):
-        st.markdown(f"**{title}**", width="content")
-        st.page_link(page, label="Open")
-
-
 def ask() -> None:
     # Inside a container the box stays in place instead of sticking to the bottom of the screen.
     question = st.container().chat_input("Ask a question", disabled=session.runs.active is not None)
@@ -63,6 +57,5 @@ with everything:
     top_bar(session, settings)
     live(system_map, session, settings)
 with chat_column:
-    section("Chat", "pages/memory_inspector.py")
     live(chat, session, settings)
     ask()

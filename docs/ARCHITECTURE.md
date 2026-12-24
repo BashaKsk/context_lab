@@ -87,7 +87,7 @@ Only the UI layer may import `streamlit`. A test enforces that.
 The workspace fills the window. The chat runs along the right side at full height. To its left, the system map is on
 top: user, harness with its agents, context window, model and response, and below them the tools, hooks, data sources
 and memory. A red frame marks what is in use, green what has run. The context window block shows
-how full it is and what fills it. Clicking a box, or "Open" on a panel,
+how full it is and what fills it. Clicking a box
 opens a detail page. A run carries on meanwhile.
 
 `src/ui/visualizations/system_map.py` works out every box from recorded events, so a box cannot light up unless that
