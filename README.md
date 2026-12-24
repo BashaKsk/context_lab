@@ -41,7 +41,8 @@ Real answers use your DeepSeek balance. Agents use several calls per question.
   use. A red frame means in use now, green means it ran. Click a box for its page.
 - **Context window, inside the design:** how full it is, what fills it and the space left. Set where compacting starts
   under Settings. The full timeline is on its own page, linked from the Agents page.
-- **Right side, full height:** the chat, and questions that need your yes.
+- **Right side, full height:** the chat, with the sources and the agent steps under each answer, and questions that need
+  your yes.
 - **Settings:** agents or a fixed search, memory, and a switch for each of the five context techniques.
 
 ## Try this

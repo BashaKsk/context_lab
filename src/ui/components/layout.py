@@ -29,6 +29,7 @@ def fit_panels() -> None:
         ".st-key-panel_chat,div:has(>.st-key-panel_chat){height:max(300px,calc(100vh - 124px))!important}"
         # Streamlit fixes the height through the flex size, which would win over the rule above.
         "div:has(>.st-key-panel_chat){flex:0 0 auto!important}"
+        "[class*='st-key-sources_'] button{border-radius:999px;min-height:0;padding:.1rem .7rem}"
         # A narrow window has no room for the name and the icons, so the button labels stay readable.
         "@media(max-width:1100px){.stColumn:has(.st-key-app_title):not(:has(.stColumn)),"
         ".st-key-top_bar button [data-testid=stIconMaterial],"

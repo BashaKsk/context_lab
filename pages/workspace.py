@@ -27,7 +27,7 @@ def system_map() -> None:
 
 def chat() -> None:
     with st.container(height=PANEL_HEIGHT, autoscroll=True, key="panel_chat"):
-        render_chat(session.runs.runs(session.conversation_id), session.redactor)
+        render_chat(session)
         render_approvals(session)
 
 

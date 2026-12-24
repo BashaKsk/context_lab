@@ -91,7 +91,7 @@ def test_sample_documents_can_be_added_and_searched(app):
     assert len(app.session_state[SESSION].knowledge.corpus.documents) == 5
     app.chat_input[0].set_value("Why does removing a document rebuild the HNSW index?").run()
     finish_run(app)
-    assert "passages sent were cited" in text(app)
+    assert "Sources" in text(app)
     app.switch_page("pages/knowledge_base.py").run()
     assert not app.exception
     app.text_input[0].set_value("recursion limit")
