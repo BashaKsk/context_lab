@@ -19,6 +19,7 @@ from src.schemas.engineering import ContextSettings
 from src.schemas.rag import ADVANCED, SearchSettings
 from src.scratchpad.store import Scratchpad
 from src.tools.codebase import CodeBase
+from src.tools.gmail import GmailReader
 
 
 @dataclass
@@ -37,6 +38,7 @@ class SessionContext:
     search: SearchSettings | None = ADVANCED  # used when agents are off, or cannot run
     context: ContextSettings = ContextSettings()
     use_memory: bool = True
+    mail: GmailReader | None = None  # set while Gmail is connected
     conversation_id: str = field(default_factory=lambda: uuid4().hex[:8])
 
     @classmethod

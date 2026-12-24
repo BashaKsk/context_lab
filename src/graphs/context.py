@@ -19,6 +19,7 @@ from src.schemas.agents import RunOptions
 from src.schemas.engineering import CompactionRecord
 from src.scratchpad.store import Scratchpad
 from src.tools.codebase import CodeBase
+from src.tools.gmail import GmailReader
 from src.tools.web import TavilySearch
 
 
@@ -47,6 +48,7 @@ class RunContext:
     scratchpad: Scratchpad
     code: CodeBase
     web: TavilySearch | None = None
+    mail: GmailReader | None = None  # set while the user is signed in
     records: dict[str, list[CompactionRecord]] = field(default_factory=dict)
 
     def check_cancelled(self) -> None:

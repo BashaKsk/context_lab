@@ -12,11 +12,12 @@ from src.schemas.context import ContextCategory
 from src.schemas.rag import Chunk, RetrievalStage, RetrievedChunk, SearchFilter, SearchSettings
 from src.scratchpad.store import PAGE_CHARACTERS
 from src.tools.codebase import CodeError, CodePiece, download_repository, repository_name
+from src.tools.gmail import EMAIL_CHARACTERS, PREVIEW_CHARACTERS, Email, MailError, email_id
 from src.tools.registry import ToolKit, ToolRegistry, ToolSpec
 from src.tools.web import SearchError
 
 SEARCH_ROUNDS = 3
-ALL_AGENTS = ("documents", "code", "web")
+ALL_AGENTS = ("documents", "code", "web", "email")
 
 
 # Documents
@@ -195,6 +196,42 @@ def _web_search(kit: ToolKit):
     return web_search
 
 
+# Email
+
+
+def _email_source(kit: ToolKit, email: Email, limit: int, note: str) -> str:
+    text = email.text[:limit] + (" […]" if len(email.text) > limit else "")
+    label = f"{email.label}{note}"
+    source = kit.context.board.add_source("email", label, text or "This email has no text.", url=email.url)
+    return source_block(source).content
+
+
+def _search_email(kit: ToolKit):
+    def search_email(
+        query: Annotated[
+            str, "Gmail search words, such as: from:anna subject:invoice newer_than:7d is:unread"
+        ],
+    ) -> str:
+        found = kit.context.mail.search(query)
+        if not found:
+            return "No email matches. Try fewer or other words once, then report the gap."
+        texts = [_email_source(kit, email, PREVIEW_CHARACTERS, "") for email in found]
+        return f"{len(found)} emails, newest first. Long ones are cut.\n\n" + "\n\n".join(texts)
+
+    return search_email
+
+
+def _read_email(kit: ToolKit):
+    def read_email(source_id: Annotated[str, "A source id from search_email, such as S3"]) -> str:
+        source = next(iter(kit.context.board.sources([source_id.strip("[] ")])), None)
+        message = email_id(source.url) if source and source.kind == "email" else None
+        if message is None:
+            return "There is no email with that id. Use search_email first."
+        return _email_source(kit, kit.context.mail.read(message), EMAIL_CHARACTERS, ", full text")
+
+    return read_email
+
+
 # Scratchpad and tools
 
 
@@ -259,6 +296,10 @@ def _no_documents(context: RunContext) -> str | None:
 
 def _no_web(context: RunContext) -> str | None:
     return None if context.web else "No search key is set"
+
+
+def _no_mail(context: RunContext) -> str | None:
+    return None if context.mail else "Gmail is not connected"
 
 
 REGISTRY = ToolRegistry(
@@ -334,6 +375,23 @@ REGISTRY = ToolRegistry(
             unavailable=_no_web,
         ),
         ToolSpec(
+            "search_email",
+            "Search the user's Gmail and get the sender, date and first lines of up to 8 emails. Use it first for "
+            "any question about their email.",
+            _search_email,
+            ("email",),
+            can_retry=True,
+            unavailable=_no_mail,
+        ),
+        ToolSpec(
+            "read_email",
+            "Read one whole email that search_email found. Use it when the first lines are not enough.",
+            _read_email,
+            ("email",),
+            can_retry=True,
+            unavailable=_no_mail,
+        ),
+        ToolSpec(
             "read_scratchpad",
             "Open a saved text by its reference, one page at a time. Use it when an earlier result was moved to "
             "the scratchpad and you need its details.",
@@ -356,4 +414,4 @@ REGISTRY = ToolRegistry(
         ),
     ]
 )
-TOOL_PROBLEMS = (CodeError, SearchError)  # their messages are written to be read
+TOOL_PROBLEMS = (CodeError, SearchError, MailError)  # their messages are written to be read

@@ -34,6 +34,7 @@ from src.schemas.agents import Approval, Decision, RunOptions
 from src.schemas.engineering import CompactionRecord
 from src.scratchpad.store import Scratchpad
 from src.tools.codebase import CodeBase
+from src.tools.gmail import GmailReader
 from src.tools.web import TavilySearch
 
 logger = logging.getLogger(__name__)
@@ -139,6 +140,7 @@ class RunManager:
         settings: Settings,
         corpus: Corpus | None = None,
         options: RunOptions | None = None,
+        mail: GmailReader | None = None,
     ) -> Run:
         """Raises ModelConfigError before anything starts if the model cannot be built."""
         main = self._role(model_name, settings)
@@ -168,6 +170,7 @@ class RunManager:
             scratchpad=self._scratchpad,
             code=self._code,
             web=TavilySearch(settings.tavily_api_key) if settings.tavily_api_key else None,
+            mail=mail,
             records=self._records,
         )
         self._thread = threading.Thread(target=self._work, args=(run, context), name=run.run_id, daemon=True)
@@ -217,7 +220,7 @@ class RunManager:
         """Stream until the graph ends. When it pauses for an approval, wait and then resume it."""
         config = {
             "configurable": {"thread_id": self._thread_id(run.conversation_id)},
-            "recursion_limit": 60,
+            "recursion_limit": 120,  # room for every loop back
         }
         work: dict | Command = {"messages": [HumanMessage(run.question)]}
         while True:

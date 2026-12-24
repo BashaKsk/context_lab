@@ -77,7 +77,9 @@ PLANNER = Box("planner", "Planner", "Plans the work and hands tasks to the worke
 DOCUMENTS = Box("documents", "Documents", "This worker searches your documents.")
 CODE = Box("code", "Code", "This worker searches and explains source code.")
 WEB = Box("web", "Web", "This worker searches the web and compares sources.")
-VERIFIER = Box("verifier", "Verifier", "Checks the findings and can send work back once.")
+EMAIL = Box("email", "Email", "This worker reads your Gmail. It cannot send, change or delete any.")
+VERIFIER = Box("verifier", "Verifier", "Checks the findings against their sources.")
+LOOP = Box("loop", "Try again", "Sends weak findings back to the workers, up to 5 times.")
 MODEL = Box("model", "Model", "Reads the context window and replies, or asks for a tool.", CONTEXT_PAGE)
 ANSWER = Box("answer", "Response", "The finished reply.")
 
@@ -85,6 +87,8 @@ TOOLS = (
     Box("search_documents", "Search documents", "Searches your files.", RETRIEVAL_PAGE),
     Box("search_code", "Search code", "Finds and reads source code."),
     Box("web_search", "Search web", "Searches the web, after your yes."),
+    Box("search_email", "Search Gmail", "Finds emails, once Gmail is connected."),
+    Box("read_email", "Read email", "Opens one whole email."),
     Box("load_github", "Load from GitHub", "Downloads a public repository, after your yes."),
     Box("read_scratchpad", "Read scratchpad", "Opens a result that was moved out.", MEMORY_PAGE),
     Box("find_tools", "Find tools", "Chooses which few tools an agent gets, and finds more."),
@@ -103,6 +107,7 @@ DATA_SOURCES = (
     Box("source_documents", "Your files", "The files you added.", RETRIEVAL_PAGE),
     Box("source_code", "Source code", "The source files you added or loaded.", RETRIEVAL_PAGE),
     Box("source_web", "Web, GitHub", "Outside sources, used only after your yes."),
+    Box("source_gmail", "Gmail", "Your inbox, for reading only."),
     Box("scratchpad", "Scratchpad", "Holds what was moved out of a window.", MEMORY_PAGE),
 )
 MEMORY = (
@@ -145,6 +150,7 @@ STEP_BOX = {
     "documents": "documents",
     "code": "code",
     "web": "web",
+    "email": "email",
 }
 TOOL_BOXES = {
     "search_documents": ("search_documents", "source_documents"),
@@ -156,6 +162,8 @@ TOOL_BOXES = {
     "read_lines": ("search_code", "source_code"),
     "load_github_repo": ("load_github", "source_web"),
     "web_search": ("web_search", "source_web"),
+    "search_email": ("search_email", "source_gmail"),
+    "read_email": ("read_email", "source_gmail"),
     "read_scratchpad": ("read_scratchpad", "scratchpad"),
     "list_scratchpad": ("read_scratchpad", "scratchpad"),
     "find_tools": ("find_tools",),
@@ -205,10 +213,12 @@ BOXES = [
     PlacedBox(USER, 0, 63, 66, 44),
     PlacedBox(QUESTION, 84, 63, 103, 44),
     PlacedBox(PLANNER, 213, 63, 112, 44),
-    PlacedBox(DOCUMENTS, 347, 41, 112, 34),
-    PlacedBox(CODE, 347, 78, 112, 34),
-    PlacedBox(WEB, 347, 115, 112, 34),
+    PlacedBox(DOCUMENTS, 347, 41, 112, 25),
+    PlacedBox(CODE, 347, 68.5, 112, 25),
+    PlacedBox(WEB, 347, 96, 112, 25),
+    PlacedBox(EMAIL, 347, 123.5, 112, 25),
     PlacedBox(VERIFIER, 481, 63, 101, 44),
+    PlacedBox(LOOP, 481, 124, 101, 24),
     *(placed for group in GROUPS for placed in _stack(group)),
     *_window(GROUPS[-1]),
     PlacedBox(MODEL, 860, 55, 140, 60),
@@ -241,7 +251,7 @@ def boxes_for(event: Event) -> tuple[str, ...]:
         case CritiqueEvent():
             return ("verifier",)
         case RoutingEvent():
-            return ()
+            return ("loop",) if (event.source, event.reason) == ("verifier", "insufficient") else ()
         case MemoryEvent():
             return (event.memory_kind,)
         case ApprovalEvent():
@@ -259,7 +269,7 @@ def _note(box_id: str, event: Event, times: int) -> str:
     if isinstance(event, ContextOperationEvent) and event.status == "completed":
         saved = event.tokens_before.value - event.tokens_after.value
         return f"−{short(saved)} tokens" if saved > 0 else "✓"
-    if box_id == "short_term":
+    if box_id in ("short_term", "loop"):
         return f"✓ {times}×"
     mark = {"completed": "✓", "failed": "✕", "cancelled": "■", "skipped": "–"}[event.status]
     timed = event.duration_ms is not None and event.status == "completed"
@@ -328,7 +338,7 @@ def _usage(call: ModelCallEvent | None, limit: int) -> dict:
 
 def _lines() -> list[dict]:
     def across(start: float, end: float, y: float) -> dict:
-        return {"x1": start, "y1": y, "x2": end, "y2": y, "down": False}
+        return {"x1": start, "y1": y, "x2": end, "y2": y, "to": "right" if end > start else "left"}
 
     def right(box_id: str) -> float:
         return _BY_ID[box_id].x + _BY_ID[box_id].width
@@ -343,9 +353,12 @@ def _lines() -> list[dict]:
         across(harness.x + harness.width, window.x, middle),
         across(window.x + window.width, _BY_ID["model"].x, middle),
     ]
-    model, answer = _BY_ID["model"], _BY_ID["answer"]
-    x = model.x + model.width / 2
-    lines.append({"x1": x, "y1": model.y + model.height, "x2": x, "y2": answer.y, "down": True})
+    loop = _BY_ID["loop"]
+    lines.append(across(loop.x, workers.x + workers.width, loop.y + loop.height / 2))
+    for start, end in (("model", "answer"), ("verifier", "loop")):
+        top, bottom = _BY_ID[start], _BY_ID[end]
+        x = top.x + top.width / 2
+        lines.append({"x1": x, "y1": top.y + top.height, "x2": x, "y2": bottom.y, "to": "down"})
     return lines
 
 

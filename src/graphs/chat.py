@@ -42,8 +42,8 @@ from src.schemas.context import ContextBlock, ContextCategory
 ANSWER_NODE = "answer"
 LAST_NODE = "save_memory"
 AGENT = "planner"
-SPECIALISTS = ("documents", "code", "web")
-VERIFIER_ROUNDS = 2
+SPECIALISTS = ("documents", "code", "web", "email")
+LOOPS_BACK = 5  # how often the verifier may send work back for one question
 AT_ONCE = 3
 MOST_SOURCES = 12
 
@@ -168,7 +168,7 @@ def _first_route(state: ChatState, runtime: Runtime[RunContext]) -> str:
         else:
             reason, why = (
                 "nothing_to_use",
-                "There are no documents, code or web search, so no agent could help.",
+                "There are no documents, code, web search or Gmail, so no agent could help.",
             )
     else:
         reason, why = "fixed_search", "The fixed document search was chosen in the settings."
@@ -305,11 +305,7 @@ def verifier(state: ChatState, runtime: Runtime[RunContext]) -> dict:
             problems += result.unsupported
             conflicts = result.conflicts
             tried = {" ".join(item.objective.lower().split()) for item in findings}
-            if (
-                result.verdict == "insufficient"
-                and number < VERIFIER_ROUNDS
-                and not context.board.limit_reached
-            ):
+            if result.verdict == "insufficient" and number <= LOOPS_BACK and not context.board.limit_reached:
                 ideas = check_tasks(result.follow_ups[:MOST_FOLLOW_UPS], agents, prefix=f"r{number}t")
                 follow_ups = [task for task in ideas if " ".join(task.objective.lower().split()) not in tried]
             span.finish(

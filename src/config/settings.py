@@ -27,6 +27,8 @@ class Settings(BaseSettings):
     deepseek_api_key: SecretStr | None = Field(default=None, validation_alias="DEEPSEEK_API_KEY")
     openai_api_key: SecretStr | None = Field(default=None, validation_alias="OPENAI_API_KEY")
     tavily_api_key: SecretStr | None = Field(default=None, validation_alias="TAVILY_API_KEY")
+    composio_api_key: SecretStr | None = Field(default=None, validation_alias="COMPOSIO_API_KEY")
+    gmail_login_id: str | None = Field(default=None, validation_alias="COMPOSIO_GMAIL_LOGIN_ID")
     langsmith_api_key: SecretStr | None = Field(default=None, validation_alias="LANGSMITH_API_KEY")
     langsmith_tracing: bool = Field(default=False, validation_alias="LANGSMITH_TRACING")
 
@@ -39,8 +41,8 @@ class Settings(BaseSettings):
     max_snapshots: int = Field(default=600, ge=10)
     poll_interval_s: float = Field(default=0.4, ge=0.1, le=5)
     redact_pii: bool = True
-    run_seconds: int = Field(default=180, ge=10)
-    run_tokens: int = Field(default=150_000, ge=5_000)
+    run_seconds: int = Field(default=360, ge=10)
+    run_tokens: int = Field(default=300_000, ge=5_000)
 
     def secret_values(self) -> list[str]:
         """Real secret values, used only to redact them."""

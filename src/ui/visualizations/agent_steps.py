@@ -22,7 +22,7 @@ from src.events.models import (
 from src.ui.components.timeline import STAGE_NAME
 from src.ui.visualizations.patterns import TITLES
 
-WORKERS = ("documents", "code", "web")
+WORKERS = ("documents", "code", "web", "email")
 CALL_FOR = {
     "plan": "planning",
     "critique": "checking the findings",
@@ -41,6 +41,8 @@ TOOL_DOES = {
     "read_lines": "Reading code",
     "load_github_repo": "Loading from GitHub",
     "web_search": "Searching the web",
+    "search_email": "Searching your Gmail",
+    "read_email": "Reading an email",
     "read_scratchpad": "Reading the scratchpad",
     "list_scratchpad": "Listing the scratchpad",
     "find_tools": "Searching for tools",

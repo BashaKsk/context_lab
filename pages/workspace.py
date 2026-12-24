@@ -1,4 +1,4 @@
-"""One full screen: the chat along the right side, and the live map with the context window to its left."""
+"""One full screen: a sidebar, the live map with the context window, and the chat along the right side."""
 
 import streamlit as st
 
@@ -6,7 +6,7 @@ from src.config.models import ModelConfigError
 from src.graphs.runner import RunInProgress
 from src.ui.components.approvals import render_approvals
 from src.ui.components.chat import render_chat
-from src.ui.components.layout import fit_panels, live, top_bar
+from src.ui.components.layout import fit_panels, live, sidebar
 from src.ui.components.system_map import render_system_map
 from src.ui.state import get_session, get_settings, selected_model
 
@@ -44,6 +44,7 @@ def ask() -> None:
             settings=settings,
             corpus=session.knowledge.corpus,
             options=session.options(),
+            mail=session.mail,
         )
     except (ModelConfigError, RunInProgress) as error:
         st.error(str(error))
@@ -52,9 +53,9 @@ def ask() -> None:
 
 
 fit_panels()
-everything, chat_column = st.columns([5, 2], gap="small")
-with everything:
-    top_bar(session, settings)
+sidebar(session, settings)
+map_column, chat_column = st.columns([5, 2], gap="small")
+with map_column:
     live(system_map, session, settings)
 with chat_column:
     live(chat, session, settings)

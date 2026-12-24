@@ -2,7 +2,9 @@ import streamlit as st
 
 from src.ui.components.layout import compact_page
 
-st.set_page_config(page_title="ContextLab", page_icon=":material/neurology:", layout="wide")
+st.set_page_config(
+    page_title="ContextLab", page_icon=":material/neurology:", layout="wide", initial_sidebar_state=260
+)
 compact_page()
 
 # One workspace, with detail pages opened from it. There is no page list to browse.

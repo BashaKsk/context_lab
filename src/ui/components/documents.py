@@ -125,15 +125,15 @@ def answer_mode(session: SessionContext, key: str) -> None:
     )
 
 
-def documents_button(session: SessionContext) -> None:
+def files_section(session: SessionContext) -> None:
     count = len(session.knowledge.corpus.documents) + len(session.code.files)
-    with st.popover(f"Files ({count})", icon=":material/library_books:", width="stretch"):
+    with st.expander(f"Files ({count})", icon=":material/library_books:", key="files_section"):
         upload_documents(session, "workspace")
         st.page_link("pages/knowledge_base.py", label="Open the Retrieval page")
 
 
-def settings_button(session: SessionContext) -> None:
-    with st.popover("Settings", icon=":material/tune:", width="stretch"):
+def settings_section(session: SessionContext) -> None:
+    with st.expander("Settings", icon=":material/tune:"):
         answer_mode(session, "workspace_mode")
         session.use_memory = st.toggle("Remember things between chats", session.use_memory, key="use_memory")
         context_settings_form(session)

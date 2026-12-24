@@ -21,6 +21,7 @@ dependencies = [
     "numpy>=2.5,<3",
     "py-rust-stemmers>=0.1.8,<0.2",
     "httpx>=0.29,<0.30",
+    "composio>=0.37.0",
 ]
 
 [dependency-groups]

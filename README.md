@@ -30,14 +30,22 @@ Without a key, an offline demo model gives scripted replies. It shows search and
 | Optional | What it adds |
 |---|---|
 | `TAVILY_API_KEY` in `.env` | Web search for the web worker |
+| `COMPOSIO_API_KEY` in `.env` | Read-only Gmail for the email worker. Then open Gmail in the sidebar |
 | "Download 147 MB" on the Retrieval page | Vector search and reranking, on this computer |
 | `CONTEXTLAB_MAIN_MODEL=deepseek:deepseek-v4-pro` | The stronger model |
+
+**Gmail.** ContextLab asks Google for reading only, has no tool that sends, changes or deletes, and removes the sign-in
+again if Google does not confirm "read only". Emails it reads pass through Composio and DeepSeek. If Google blocks
+Composio's shared login, make your own Google login at Composio with only the `gmail.readonly` permission and put its id
+in `COMPOSIO_GMAIL_LOGIN_ID`. Gmail works only on your own computer, because everyone who opens the app would share the
+same sign-in.
 
 Real answers use your DeepSeek balance. Agents use several calls per question.
 
 ## The screen
 
-- **Top left:** the design: user, harness, context window, model, response, and the tools, hooks, data and memory they
+- **Left sidebar:** new chat, stop, the model, files, Gmail, settings and evaluation. Fold it away for more room.
+- **Middle:** the design: user, harness, context window, model, response, and the tools, hooks, data and memory they
   use. A red frame means in use now, green means it ran. Click a box for its page.
 - **Context window, inside the design:** how full it is, what fills it and the space left. Set where compacting starts
   under Settings. The full timeline is on its own page, linked from the Agents page.
@@ -72,6 +80,7 @@ These have not been run yet.
 | Vector search is skipped | Its models are not downloaded. Keyword search is used |
 | Chat and files are gone | The app restarted or its code changed. Everything is kept in memory only |
 | The web worker never runs | Add a Tavily key |
+| The email worker never runs | Add a Composio key, then connect under Gmail in the sidebar. Do it again after a restart |
 
 ## Tests
 

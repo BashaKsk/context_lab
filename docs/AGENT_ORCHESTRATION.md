@@ -50,18 +50,20 @@ LangGraph runs a paused step again from its start, so these must not live in the
 | Documents | Agent | Searches documents, up to 3 times, changing words or strategy when results are weak |
 | Code | Agent | Lists, greps, searches and reads code, uploaded or from a public GitHub repository |
 | Web | Agent | Searches the web, compares independent sites, marks single-source claims |
+| Email | Agent | Searches and reads the user's Gmail. It cannot send, change or delete |
 | Verifier | Node | Checks findings against their sources and can ask for 2 follow-up tasks |
 | Memory | Two nodes and a service | Reads before, writes after |
 
 The model proposes a plan, and code checks it: only agents that can work now, at most 5 tasks, and a task can only
 wait for an earlier one, so there are no loops. The code worker is offered when code is loaded or the question has a
-github.com link. The web worker is offered only with a Tavily key.
+github.com link. The web worker is offered only with a Tavily key,
+the email worker only while Gmail is connected.
 
 **An agent sees only its task** and the findings of tasks it waited for. It never sees the chat, the plan or other
 agents. It hands back a short text with source ids. Code checks those ids.
 
 The **verifier** starts with checks in code (cited ids exist, gaps were named), then asks the model whether the sources
-support the claims. After 2 rounds the answer goes out with its gaps named.
+support the claims. It can send work back up to 5 times, straight to the workers. Then the answer goes out with its gaps named.
 
 ---
 
@@ -72,6 +74,7 @@ support the claims. After 2 rounds the answer goes out with its gaps named.
 | Documents | `search_documents`, `get_surrounding_text`, `list_documents` |
 | Code | `list_files`, `grep_code`, `search_code`, `read_lines`, `load_github_repo` |
 | Web | `web_search` |
+| Email | `search_email`, `read_email` |
 | All | `read_scratchpad`, `find_tools`, `list_scratchpad` |
 
 **Selection**, once per task: tools of this agent, minus those that cannot work now, ranked by how well their
@@ -96,7 +99,7 @@ One class, `ObservedAgent` in `src/middleware/agent.py`:
 | Action | Asked |
 |---|---|
 | Download a GitHub repository | Every time |
-| Search the web | Once per question |
+| Search the web | Once per question. Every time while Gmail is connected, so an email cannot leak into a search |
 | Remember an instruction | Every time |
 
 LangGraph's `interrupt()` pauses the graph. The chat column shows the action with **Allow** and **Don't allow**, and the
@@ -118,10 +121,10 @@ and the refusals run before the pause, in one place.
 | Model calls per agent | 8 | The last one must give a finding |
 | Tool calls per agent | 12 | As above |
 | Document searches per task | 3 | The agent answers with what it has |
-| Verifier rounds | 2 | The answer names its gaps |
-| Time per question | 180 s | No new tasks; agents finish |
-| Tokens per question | 150,000 | As above |
-| LangGraph recursion limit | 60 | A safety net that should never be reached |
+| Loops back from the verifier | 5 | The answer names its gaps |
+| Time per question | 360 s | No new tasks; agents finish |
+| Tokens per question | 300,000 | As above |
+| LangGraph recursion limit | 120 | A safety net that should never be reached |
 
 Limits are checked between steps, so a question can go somewhat over them.
 

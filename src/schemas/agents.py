@@ -6,7 +6,7 @@ from src.schemas.context import Frozen
 from src.schemas.engineering import ContextSettings
 from src.schemas.rag import SearchSettings
 
-AgentName = Literal["documents", "code", "web"]
+AgentName = Literal["documents", "code", "web", "email"]
 TaskStatus = Literal["pending", "done", "failed", "skipped"]
 
 

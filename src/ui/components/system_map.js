@@ -31,7 +31,7 @@ function build(map, data, open) {
     for (const name of ["x1", "y1", "x2", "y2"]) line.setAttribute(name, ends[name]);
     svg.append(line);
     const head = document.createElement("div");
-    head.className = ends.down ? "head down" : "head";
+    head.className = `head ${ends.to}`;
     head.style.left = across(ends.x2);
     head.style.top = down(ends.y2);
     map.append(head);

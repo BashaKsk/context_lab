@@ -1,6 +1,7 @@
 """The planner with a scripted model. No provider is called."""
 
 import time
+from itertools import count
 from typing import Any
 
 from langchain_core.language_models.chat_models import BaseChatModel
@@ -47,7 +48,9 @@ class ScriptedModel(BaseChatModel):
         }  # fmt: skip
         for name, default in defaults.items():
             if name in self.offered:
-                return self._call(name, self.script.get(name, default))
+                return self._call(
+                    name, answer() if callable(answer := self.script.get(name, default)) else answer
+                )
         if "search_documents" in self.offered:
             if messages[-1].type == "tool":
                 return AIMessage("Refunds take five days [S1].")
@@ -99,16 +102,17 @@ def test_a_greeting_skips_the_agents():
     assert events(session, run, CritiqueEvent) == []
 
 
-def test_the_verifier_can_send_work_back_only_once():
-    weak = {
+def test_the_verifier_can_send_work_back_five_times():
+    numbers = count()
+    weak = lambda: {  # noqa: E731
         "verdict": "insufficient", "unsupported": ["the number"], "conflicts": [], "summary": "Weak.",
-        "follow_ups": [{"agent": "documents", "objective": "Check the refund time again"}],
+        "follow_ups": [{"agent": "documents", "objective": f"Check the refund time again {next(numbers)}"}],
     }  # fmt: skip
     session, run = ask(Review=weak)
     session.runs.wait(30)
     assert run.status == "completed", run.error
     done = [event for event in events(session, run, CritiqueEvent) if event.status == "completed"]
-    assert len(done) == 2
+    assert len(done) == 6  # the first check and one after each loop back
 
 
 def wait_for_approval(session, run):

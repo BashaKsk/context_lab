@@ -23,7 +23,7 @@ _CITATION = re.compile(r"\[(S\d+(?:\s*[,;]\s*S\d+)*)\]")
 
 class Source(Frozen):
     id: str  # S1, S2 and so on, valid for one answer
-    kind: Literal["document", "code", "web"] = "document"
+    kind: Literal["document", "code", "web", "email"] = "document"
     label: str
     text: str
     url: str | None = None

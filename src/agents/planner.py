@@ -13,7 +13,7 @@ from src.context_engineering.window import make_block
 from src.events.model_calls import ModelCaller
 from src.graphs.context import RunContext
 from src.rag.evidence import Source, source_block
-from src.schemas.agents import Finding, TaskBrief
+from src.schemas.agents import AgentName, Finding, TaskBrief
 from src.schemas.context import ContextCategory
 
 MOST_TASKS = 5
@@ -21,7 +21,7 @@ MOST_FOLLOW_UPS = 2
 
 
 class TaskIdea(BaseModel):
-    agent: Literal["documents", "code", "web"]
+    agent: AgentName
     objective: str = Field(
         description="A complete instruction. The agent sees nothing else, so name everything"
     )
@@ -67,6 +67,8 @@ def available_agents(context: RunContext, question: str) -> dict[str, str]:
         )
     if context.web:
         agents["web"] = "searches the web for recent or outside information"
+    if context.mail:
+        agents["email"] = "searches and reads the user's own Gmail. Only for questions about their email"
     return agents
 
 

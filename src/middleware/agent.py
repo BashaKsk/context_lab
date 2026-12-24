@@ -91,7 +91,9 @@ class ObservedAgent(AgentMiddleware):
                 call, "You already made exactly this call. Use its result, or change something."
             )
         spec = REGISTRY[name]
-        if spec.needs_approval and not (spec.ask_once and name in self._board.approved):
+        # An email could try to smuggle private text into a search, so with Gmail connected each one is shown first.
+        covered = spec.ask_once and name in self._board.approved and self._context.mail is None
+        if spec.needs_approval and not covered:
             decision = self._ask(call, spec.needs_approval)
             if decision.choice == "reject":
                 return self._refuse(call, "The user said no to this action. Carry on without it.")
