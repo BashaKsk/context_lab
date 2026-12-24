@@ -5,7 +5,7 @@ from collections.abc import Sequence
 import streamlit as st
 
 from src.context_engineering.engine import SWITCHABLE
-from src.events.models import BudgetEvent, ContextOperationEvent, Event
+from src.events.models import ContextOperationEvent, Event
 from src.events.snapshots import SnapshotStore
 from src.graphs.session import SessionContext
 from src.schemas.engineering import ContextSettings
@@ -44,7 +44,7 @@ def render_changes(events: Sequence[Event], snapshots: SnapshotStore) -> None:
         with st.container(border=True):
             render_operation(event, snapshots)
     if not done:
-        checked = any(isinstance(event, BudgetEvent) for event in events)
+        checked = bool(operations(events))
         st.caption("Every step was checked, and none had to change anything." if checked else "Nothing yet.")
 
 

@@ -7,7 +7,6 @@ import streamlit as st
 from src.events.models import (
     AgentEvent,
     ApprovalEvent,
-    BudgetEvent,
     CheckpointEvent,
     ContextOperationEvent,
     CritiqueEvent,
@@ -88,8 +87,6 @@ def describe(event: Event) -> tuple[str, str]:
             return "Memory saved", f"{event.message_count} {noun} in short-term memory"
         case ToolCallEvent():
             return f"Tool: {event.tool_name}", event.error or event.arguments[:120]
-        case BudgetEvent():
-            return "Budget", event.action
         case ContextOperationEvent():
             return event.pattern.replace("_", " ").capitalize(), event.explanation
         case PlanEvent():

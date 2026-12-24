@@ -1,6 +1,6 @@
 # ContextLab: Context Engineering
 
-Status: written, offline tests pass, not tried with a real model yet. See [IMPLEMENTATION_PLAN.md](IMPLEMENTATION_PLAN.md).
+Status: cut down to five techniques. The tests were updated but not run since, and it has not been tried with a real model. See [IMPLEMENTATION_PLAN.md](IMPLEMENTATION_PLAN.md).
 
 ---
 
@@ -19,15 +19,12 @@ is gone, and showing before and after is the point here.
 `ContextEngine.prepare(window)` returns the messages for the model and the same content as labelled blocks.
 
 ```mermaid
-flowchart TB
-  A[Window] --> B[Quarantine] --> C[Deduplicate] --> D[Relevance filter] --> E[Prune stale]
-  E --> F[Failure checks] --> G[Extract] --> H[Offload] --> I[Budget]
-  I --> J[Compact] --> K[Summarise] --> L[Truncate] --> M[Messages for the model]
+flowchart LR
+  A[Window] --> B[Deduplicate] --> C[Extract] --> D[Scratchpad] --> E[Compact] --> F[Truncate] --> G[Messages for the model]
 ```
 
-- Safety first, so held-back text is never summarised into something that looks trusted.
 - Free steps come before steps that lose detail or cost a model call.
-- Compact, summarise and truncate act only when the window is over its limit.
+- Compact and truncate act only when the window is over its limit.
 
 The default working limit is 16,000 tokens and can be set from 2,000 up. It is a **teaching limit**, so that something
 happens on screen. The model accepts far more. Every step can be switched off under Settings.
@@ -38,19 +35,16 @@ happens on screen. The model accepts far more. Every step can be switched off un
 
 Whatever leaves a window is first saved in the scratchpad.
 
-| Step | What it does | Model call |
+| Technique | What it does | Model call |
 |---|---|---|
-| Quarantine | Replaces order-like sentences in untrusted text with a marker | no |
 | Deduplicate | Merges exact copies, and near copies: similarity 0.95, word overlap 0.9 and the same numbers | no |
-| Relevance filter | Drops sources and memories that score low. Two sources always stay | no |
-| Prune stale | An older result of the same call becomes a one-line note | no |
-| Failure checks | Section 4 | no |
 | Extract | From sources over 800 tokens, keeps the best third of the sentences and their neighbours, word for word | no |
-| Offload | Moves older tool results over 1,500 tokens out, leaving a reference and a short preview | no |
-| Budget | Compares the window with the limit and names categories over their usual share | no |
+| Scratchpad | Moves older tool results over 1,500 tokens out, leaving a reference and a short preview | no |
 | Compact | Turns older messages into one record: goal, facts, decisions, open items. The record is reused | yes |
-| Summarise | Shortens the one largest item | yes |
 | Truncate | Cuts the longest items, keeping the start and end | no |
+
+All five are in `src/context_engineering/techniques.py`. To add one, write its class there, then add it to
+`TECHNIQUES` in `engine.py`, `PatternName` in the events, the pictures and the map.
 
 Outside the pipeline, once per task or when it happens: **isolation** (an agent sees only its task), **tool
 selection**, **restoration** (an agent opens a reference), **memory retrieval** and **memory writing**.
@@ -66,23 +60,14 @@ be moved out or cut if it alone would not fit.
 
 ---
 
-## 4. Failure modes
+## 4. Untrusted text
 
-These are **signals, not proof**, and the screen says "possible".
-
-| Failure | Meaning | Signal | Response |
-|---|---|---|---|
-| Rot | Quality drops as the window fills | Over 80% of the limit | Shown |
-| Poisoning | Hostile or false text is believed | Text was held back | Quarantine |
-| Clash | Sources disagree | Similar sources with different numbers | The model is told to report both |
-| Confusion | Too much on offer | Tool definitions over 30% of the limit | Shown |
-| Distraction | Old talk crowds out the question | Old messages over half of the window | The model is told to focus |
+There is no filter that looks for hostile sentences in documents. Protection comes from the design instead: untrusted
+text never enters the system message, its tags cannot be closed from inside, the model is told that sources are not
+instructions, limits and approvals are decided in code, no tool can write or send, and documents cannot create
+memories. A model can still be misled by what it reads. Test question `q21` checks one such attack.
 
 A repeated identical tool call is refused outright.
-
-**Detection will miss attacks**, so nothing depends on it: untrusted text never enters the system message, its tags
-cannot be closed from inside, limits and approvals are decided in code, no tool can write or send, and documents
-cannot create memories. The checks look for English phrases only.
 
 ---
 
@@ -115,7 +100,7 @@ else is added. An instruction is saved only after a yes.
 
 - Relevance comes from a small model, or from shared words when that model is not downloaded. It can drop something
   that mattered. That is why originals are kept.
-- Compaction and summaries can lose facts, and they cost tokens. In short chats that costs more than it saves. The
+- Compaction can lose facts, and it costs tokens. In short chats that costs more than it saves. The
   evaluation measures it.
 - Changing earlier text can also reset the provider's prompt cache, so fewer tokens does not always mean a lower bill.
 - The inspector shows what was handed to LangChain's model class, not how it is formatted on the wire.

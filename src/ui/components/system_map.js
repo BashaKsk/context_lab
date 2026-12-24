@@ -4,16 +4,21 @@ const SVG = "http://www.w3.org/2000/svg";
 function build(map, data, open) {
   const across = (x) => `${(x / data.width) * 100}%`;
   const down = (y) => `${(y / data.height) * 100}%`;
-
-  for (const lane of data.lanes) {
-    const element = document.createElement("div");
-    element.className = "lane";
-    element.style.top = down(lane.top);
-    element.style.height = down(lane.bottom - lane.top);
-    const title = document.createElement("span");
-    title.textContent = lane.title;
-    element.append(title);
+  const place = (element, { x, y, width, height }) => {
+    element.style.left = across(x);
+    element.style.width = across(width);
+    element.style.top = down(y);
+    element.style.height = down(height);
     map.append(element);
+  };
+
+  for (const group of data.groups) {
+    const element = document.createElement("div");
+    element.className = "group";
+    const title = document.createElement("span");
+    title.textContent = group.title;
+    element.append(title);
+    place(element, group);
   }
 
   const svg = document.createElementNS(SVG, "svg");
@@ -23,10 +28,10 @@ function build(map, data, open) {
   map.append(svg);
   for (const ends of data.lines) {
     const line = document.createElementNS(SVG, "line");
-    for (const [name, value] of Object.entries(ends)) line.setAttribute(name, value);
+    for (const name of ["x1", "y1", "x2", "y2"]) line.setAttribute(name, ends[name]);
     svg.append(line);
     const head = document.createElement("div");
-    head.className = "head";
+    head.className = ends.down ? "head down" : "head";
     head.style.left = across(ends.x2);
     head.style.top = down(ends.y2);
     map.append(head);
@@ -36,15 +41,12 @@ function build(map, data, open) {
     const button = document.createElement("button");
     button.type = "button";
     button.dataset.id = box.id;
-    button.style.left = across(box.x);
-    button.style.width = across(box.width);
-    button.style.top = down(box.y);
-    button.style.height = down(box.height);
+    if (box.color) button.style.setProperty("--block", box.color);
     const label = document.createElement("span");
     label.textContent = box.label;
     button.append(label, document.createElement("small"));
     button.onclick = () => open(box.id);
-    map.append(button);
+    place(button, box);
   }
 }
 
@@ -53,7 +55,7 @@ export default function ({ parentElement, data, setTriggerValue }) {
   if (!map.childElementCount) build(map, data, (id) => setTriggerValue("open", id));
   for (const box of data.boxes) {
     const button = map.querySelector(`[data-id="${box.id}"]`);
-    button.className = `box ${box.state}`;
+    button.className = `box ${box.color ? "block " : ""}${box.state}`;
     button.querySelector("small").textContent = box.note;
     button.title = [box.help, box.detail, "Click for details."].filter(Boolean).join("\n");
   }

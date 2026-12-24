@@ -56,7 +56,7 @@ def long_term() -> None:
 def scratchpad() -> None:
     entries = session.scratchpad.entries()
     if not entries:
-        st.info("Empty. Content lands here when it is moved out of a context window, shortened or held back.")
+        st.info("Empty. Content lands here when it is moved out of a context window or shortened.")
     for entry in reversed(entries):
         with st.expander(f"{entry.label} · {entry.tokens} tokens · {entry.reason}"):
             st.caption(f"{entry.ref}. Trust: {entry.trust}.")

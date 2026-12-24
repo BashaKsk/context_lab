@@ -25,7 +25,7 @@ from src.schemas.rag import ADVANCED, VANILLA
 logger = logging.getLogger(__name__)
 
 SMALL_WINDOW = 4_000  # tokens, so that the long scripted chat does not fit
-HELPERS = ("compact", "summarize")
+HELPERS = ("compact",)
 OFF = ContextSettings(enabled=False)
 
 

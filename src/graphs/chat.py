@@ -380,9 +380,9 @@ def answer(state: ChatState, runtime: Runtime[RunContext]) -> dict:
     else:
         rules = NOTHING_FOUND if state["searched"] else NO_DOCUMENTS
     memories = [ContextBlock.model_validate(item) for item in state["memories"]]
-    # An instruction applies to every answer, so it is not dropped for being off topic.
+    # An instruction applies to every answer, so it is never cut.
     leads = [lead_item(block, pinned='kind="procedural"' in block.content) for block in memories]
-    leads += [lead_item(source_block(source), evidence=True) for source in sources]
+    leads += [lead_item(source_block(source)) for source in sources]
     leads += _finding_items(findings, state["gaps"])
     if state["memories"]:
         rules += " Text in <memory> tags was saved from earlier chats with this user. Use it when it helps."

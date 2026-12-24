@@ -6,7 +6,6 @@ Nothing is calculated here beyond layout: every label, count and reason comes fr
 from collections.abc import Callable, Sequence
 from html import escape
 
-from src.context_engineering.cleaning import HELD_BACK
 from src.events.models import ContextOperationEvent, PatternName
 from src.events.snapshots import SnapshotStore
 from src.schemas.context import BlockRef
@@ -23,7 +22,6 @@ STYLE = """<style>
 .pat .gone small{display:block;text-decoration:none}
 .pat .new{background:#dcfce7;border-color:#16a34a}
 .pat .moved{background:#dbeafe;border-color:#2563eb}
-.pat .warn{background:#fff7ed;border:2px solid #ea580c}
 .pat .stack{box-shadow:3px 3px 0 #e2e8f0,6px 6px 0 #f1f5f9;margin:0 6px 6px 0}
 .pat .arrow{font-size:20px;color:#64748b;flex:0 0 auto}
 .pat .bar{height:20px;border-radius:4px;background:#257de0;display:inline-block}
@@ -34,21 +32,15 @@ STYLE = """<style>
 
 TITLES: dict[PatternName, str] = {
     PatternName.DEDUPLICATION: "Copies merged",
-    PatternName.PRUNING: "Out-of-date content removed",
-    PatternName.RELEVANCE_FILTER: "Irrelevant content removed",
     PatternName.EXTRACTION: "Useful passages extracted",
     PatternName.TRUNCATION: "Text cut to fit",
     PatternName.COMPACTION: "Old messages compacted",
-    PatternName.SUMMARIZATION: "Long item summarised",
     PatternName.OFFLOADING: "Moved to the scratchpad",
     PatternName.RESTORATION: "Brought back from the scratchpad",
     PatternName.ISOLATION: "Separate context for an agent",
     PatternName.TOOL_SELECTION: "Tools selected",
     PatternName.MEMORY_RETRIEVAL: "Memories loaded",
     PatternName.MEMORY_WRITE: "Memories saved",
-    PatternName.BUDGETING: "Token budget",
-    PatternName.QUARANTINE: "Instructions held back",
-    PatternName.FAILURE_CHECK: "Risk checks",
 }
 
 
@@ -88,20 +80,6 @@ def _merge(event: ContextOperationEvent, snapshots: SnapshotStore) -> str:
         result = _card(after[made.result_id], "new") if made.result_id in after else ""
         rows.append(f'<div class="pat">{_zone(f"{len(sources)} copies", sources)}{ARROW}{result}</div>')
     return "".join(rows)
-
-
-def _grid(event: ContextOperationEvent, snapshots: SnapshotStore) -> str:
-    reasons = {
-        item.block_id: item.reason.replace("_", " ")
-        + (f", score {item.score:g}" if item.score is not None else "")
-        for item in event.removed
-    }
-    reasons |= {source: "replaced by a newer one" for made in event.transformed for source in made.source_ids}
-    cards = [
-        _card(block, "gone" if block.block_id in reasons else "", reasons.get(block.block_id, ""))
-        for block in event.input_context.blocks
-    ]
-    return _zone("The window: crossed-out items were removed", cards)
 
 
 def _highlight(event: ContextOperationEvent, snapshots: SnapshotStore) -> str:
@@ -198,21 +176,6 @@ def _choose(event: ContextOperationEvent, snapshots: SnapshotStore) -> str:
     return _zone(f"The whole registry. Green: the {len(chosen)} tools offered", cards)
 
 
-def _held(event: ContextOperationEvent, snapshots: SnapshotStore) -> str:
-    before = {block.block_id: block for block in snapshots.get(event.input_context.snapshot_id) or ()}
-    after = {block.block_id: block for block in snapshots.get(event.output_context.snapshot_id) or ()}
-    parts = []
-    for made in event.transformed:
-        source, result = before.get(made.source_ids[0]), after.get(made.result_id)
-        if source is None or result is None:
-            continue
-        sent = escape(result.content).replace(escape(HELD_BACK), f"<mark>{escape(HELD_BACK)}</mark>")
-        parts.append(
-            f'<div class="col card warn"><h6>⚠ {escape(source.label)}, as sent</h6><div class="text">{sent}</div></div>'
-        )
-    return "".join(parts)
-
-
 def _remember(event: ContextOperationEvent, snapshots: SnapshotStore) -> str:
     known = {block.block_id for block in event.input_context.blocks}
     memories = [_card(block, "new") for block in event.output_context.blocks if block.block_id not in known]
@@ -223,17 +186,13 @@ def _remember(event: ContextOperationEvent, snapshots: SnapshotStore) -> str:
 
 _DRAW: dict[PatternName, Callable[[ContextOperationEvent, SnapshotStore], str]] = {
     PatternName.DEDUPLICATION: _merge,
-    PatternName.PRUNING: _grid,
-    PatternName.RELEVANCE_FILTER: _grid,
     PatternName.EXTRACTION: _highlight,
     PatternName.TRUNCATION: _shrink,
     PatternName.COMPACTION: _condense,
-    PatternName.SUMMARIZATION: _condense,
     PatternName.OFFLOADING: _move_out,
     PatternName.RESTORATION: _move_in,
     PatternName.ISOLATION: _isolate,
     PatternName.TOOL_SELECTION: _choose,
     PatternName.MEMORY_RETRIEVAL: _remember,
     PatternName.MEMORY_WRITE: _remember,
-    PatternName.QUARANTINE: _held,
 }

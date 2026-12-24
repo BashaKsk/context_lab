@@ -1,7 +1,6 @@
-"""The high-level design, drawn as a live map.
+"""The live map: you, the harness, the context window, the model and the reply, with what the harness uses below.
 
-A box lights up only when an event says that part ran. Parts that are not built
-yet are greyed out and show the phase they arrive in.
+A box lights up only when a recorded event says that part ran. To add a box, add it to its group.
 """
 
 from collections.abc import Sequence
@@ -11,7 +10,6 @@ from typing import Literal
 from src.events.models import (
     AgentEvent,
     ApprovalEvent,
-    BudgetEvent,
     CheckpointEvent,
     ContextOperationEvent,
     CritiqueEvent,
@@ -25,34 +23,44 @@ from src.events.models import (
     RunEvent,
     ToolCallEvent,
 )
-from src.schemas.rag import RetrievalStage
-
-BUILT_PHASE = 7
+from src.schemas.context import ContextCategory
+from src.ui.visualizations.context_usage import short
+from src.ui.visualizations.context_window import CATEGORY_STYLE
 
 AGENTS_PAGE = "pages/agent_graph.py"
 RETRIEVAL_PAGE = "pages/knowledge_base.py"
 CONTEXT_PAGE = "pages/context_inspector.py"
 MEMORY_PAGE = "pages/memory_inspector.py"
 
-State = Literal["later", "ready", "started", "completed", "failed", "cancelled", "skipped"]
+State = Literal["ready", "started", "completed", "failed", "cancelled", "skipped"]
 
 
 @dataclass(frozen=True)
 class Box:
     id: str
     label: str
-    phase: int
     help: str
+    page: str = AGENTS_PAGE
 
 
 @dataclass(frozen=True)
 class PlacedBox:
     box: Box
-    page: str
     x: float
-    y: float  # centre
+    y: float  # top
     width: float
     height: float
+    color: str = ""  # only the blocks of the context window have their own
+
+
+@dataclass(frozen=True)
+class Group:
+    title: str
+    x: float
+    y: float
+    width: float
+    height: float
+    rows: tuple[Box, ...] = ()  # stacked from top to bottom
 
 
 @dataclass(frozen=True)
@@ -62,177 +70,175 @@ class BoxState:
     detail: str = ""  # shown on hover
 
 
-QUESTION = Box("question", "Question", 1, "Your message starts a run.")
-LOAD_MEMORY = Box("load_memory", "Load memory", 5, "Finds saved facts that fit the question.")
-SUPERVISOR = Box("supervisor", "Supervisor", 6, "Plans the work and hands tasks to agents.")
-DIRECT = Box("direct_answer", "Direct answer", 1, "Answers simple questions without other agents.")
-KNOWLEDGE = Box(
-    "knowledge", "Knowledge", 4, "Searches your documents, checks what it found, tries again if weak."
+USER = Box("user", "User", "You.")
+QUESTION = Box("question", "User prompt", "Your message starts a run.")
+SUPERVISOR = Box("supervisor", "Supervisor", "Plans the work and hands tasks to the agents.")
+KNOWLEDGE = Box("knowledge", "Knowledge", "This agent searches your documents.")
+CODING = Box("coding", "Coding", "This agent searches and explains source code.")
+RESEARCH = Box("research", "Research", "This agent searches the web and compares sources.")
+CRITIC = Box("critic", "Critic", "Checks the findings and can send work back once.")
+MODEL = Box("model", "Model", "Reads the context window and replies, or asks for a tool.", CONTEXT_PAGE)
+ANSWER = Box("answer", "Response", "The finished reply.")
+
+TOOLS = (
+    Box("search_documents", "Search documents", "Searches your files.", RETRIEVAL_PAGE),
+    Box("search_code", "Search code", "Finds and reads source code."),
+    Box("web_search", "Search web", "Searches the web, after your yes."),
+    Box("load_github", "Load from GitHub", "Downloads a public repository, after your yes."),
+    Box("read_scratchpad", "Read scratchpad", "Opens a result that was moved out.", MEMORY_PAGE),
+    Box("find_tools", "Find tools", "Chooses which few tools an agent gets, and finds more."),
 )
-CODING = Box("coding", "Coding", 6, "Searches and explains source code.")
-RESEARCH = Box("research", "Research", 6, "Searches the web and compares sources.")
-CRITIC = Box("critic", "Critic", 6, "Checks claims against evidence and can send work back.")
-ANSWER = Box("answer", "Answer", 1, "The finished reply.")
-SAVE_MEMORY = Box("save_memory", "Save memory", 5, "Stores useful facts for later.")
+HOOKS = (
+    Box("load_memory", "Load memory", "Adds saved memories that fit the question.", MEMORY_PAGE),
+    Box("deduplicate", "Deduplicate", "Sends repeated content only once.", CONTEXT_PAGE),
+    Box("extract", "Extract", "Keeps only the useful passages of a long source.", CONTEXT_PAGE),
+    Box("offload", "Scratchpad", "Moves a large result out and leaves a reference.", CONTEXT_PAGE),
+    Box("compact", "Compact", "Turns older messages into one short record.", CONTEXT_PAGE),
+    Box("truncate", "Truncate", "Cuts text to fit, as a last resort.", CONTEXT_PAGE),
+    Box("ask_you", "Ask you", "Waits for your yes before some actions."),
+    Box("save_memory", "Save memory", "Keeps lasting facts and rules for later chats.", MEMORY_PAGE),
+)
+DATA_SOURCES = (
+    Box("documents", "Documents", "The files you added.", RETRIEVAL_PAGE),
+    Box("code", "Code", "The source files you added or loaded.", RETRIEVAL_PAGE),
+    Box("web", "Web, GitHub", "Outside sources, used only after your yes."),
+    Box("scratchpad", "Scratchpad", "Holds what was moved out of a window.", MEMORY_PAGE),
+)
+MEMORY = (
+    Box("short_term", "Messages", "This chat, saved by LangGraph after every step.", MEMORY_PAGE),
+    Box("semantic", "Facts", "What you told it about you and your work.", MEMORY_PAGE),
+    Box("procedural", "Rules", "How you want answers. Saved only after your yes.", MEMORY_PAGE),
+    Box("episodic", "Past tasks", "What was answered earlier, and by which agents.", MEMORY_PAGE),
+)
+WINDOW = {
+    ContextCategory.SYSTEM: "System prompt",
+    ContextCategory.USER: "User prompt",
+    ContextCategory.HISTORY: "Messages",
+    ContextCategory.TOOL_DEFINITIONS: "Tool definitions",
+    ContextCategory.TOOL_OUTPUTS: "Tool outputs",
+    ContextCategory.RETRIEVED: "Documents",
+    ContextCategory.MEMORIES: "Memories",
+}
 
-RETRIEVAL = [
-    Box("rewrite", "Rewrite", 2, "Rewords the question so it searches better."),
-    Box("multi_query", "Multi-query", 2, "Searches with several versions of the question."),
-    Box("hyde", "HyDE", 2, "Writes a pretend answer and searches for text like it."),
-    Box("decompose", "Decompose", 2, "Splits a big question into smaller ones."),
-    Box("dense", "Vectors", 2, "Finds text with a similar meaning."),
-    Box("bm25", "BM25", 2, "Finds text with the same words."),
-    Box("rrf", "RRF", 2, "Merges the two result lists by rank."),
-    Box("rerank", "Rerank", 2, "A second model re-orders the best results."),
-    Box("grade", "Grade", 2, "Marks each result as relevant or not."),
-    Box("top_k", "Top-K", 2, "Decides how many results are worth keeping."),
-    Box("compress", "Compress", 2, "Keeps only the useful sentences."),
-]
-CONTEXT_TOP = [
-    Box("tool_selection", "Select tools", 4, "Offers the model only the tools this task needs."),
-    Box("isolation", "Isolate", 3, "Gives each agent its own separate context."),
-    Box("assemble", "Assemble", 1, "Collects everything the next model call might need."),
-    Box("quarantine", "Quarantine", 3, "Holds back text that tries to give the model orders."),
-    Box("deduplicate", "Deduplicate", 3, "Merges repeated content into one copy."),
-    Box("prune", "Prune", 3, "Removes irrelevant or out-of-date content."),
-    Box("failure_check", "Risk checks", 3, "Looks for rot, poisoning, clash, confusion and distraction."),
-    Box("extract", "Extract", 3, "Pulls the relevant passages out of long documents."),
-]
-CONTEXT_BOTTOM = [
-    Box("offload", "Offload", 3, "Moves large tool results out and leaves a reference."),
-    Box("restore", "Restore", 3, "Brings moved content back when it is needed."),
-    Box("budget", "Token budget", 3, "Decides how much room each kind of content gets."),
-    Box("compact", "Compact", 3, "Turns many old messages into one short record."),
-    Box("summarize", "Summarise", 3, "Shortens one long item."),
-    Box("truncate", "Truncate", 3, "Cuts text to fit, as a last resort."),
-    Box("final_context", "Final context", 1, "Exactly what is sent to the model."),
-    Box("model", "Model call", 1, "The language model reads the context and replies."),
-]
-STORES = [
-    Box("short_term", "Short-term", 1, "This chat, saved by LangGraph after every step."),
-    Box("semantic", "Semantic", 5, "Facts."),
-    Box("episodic", "Episodic", 5, "What happened in earlier tasks."),
-    Box("procedural", "Procedural", 5, "Instructions on how to behave."),
-    Box("scratchpad", "Scratchpad", 3, "Where offloaded content waits."),
-    Box("vector_index", "Vector index", 2, "Your documents as vectors, in FAISS."),
-    Box("tool_registry", "Tool registry", 4, "Every tool the agents could use."),
-    Box("external", "Web, GitHub", 6, "Outside sources, used only with your approval."),
-]
-
-PATTERN_BOX: dict[PatternName, str] = {
-    PatternName.DEDUPLICATION: "deduplicate",
-    PatternName.PRUNING: "prune",
-    PatternName.EXTRACTION: "extract",
-    PatternName.TRUNCATION: "truncate",
-    PatternName.COMPACTION: "compact",
-    PatternName.SUMMARIZATION: "summarize",
-    PatternName.OFFLOADING: "offload",
-    PatternName.RESTORATION: "restore",
-    PatternName.ISOLATION: "isolation",
-    PatternName.TOOL_SELECTION: "tool_selection",
-    PatternName.RELEVANCE_FILTER: "prune",
-    PatternName.MEMORY_RETRIEVAL: "load_memory",
-    PatternName.MEMORY_WRITE: "save_memory",
-    PatternName.BUDGETING: "budget",
-    PatternName.QUARANTINE: "quarantine",
-    PatternName.FAILURE_CHECK: "failure_check",
+# Which boxes an event lights up.
+PATTERN_BOXES: dict[PatternName, tuple[str, ...]] = {
+    PatternName.DEDUPLICATION: ("deduplicate",),
+    PatternName.EXTRACTION: ("extract",),
+    PatternName.OFFLOADING: ("offload",),
+    PatternName.COMPACTION: ("compact",),
+    PatternName.TRUNCATION: ("truncate",),
+    PatternName.RESTORATION: ("read_scratchpad",),
+    PatternName.TOOL_SELECTION: ("find_tools",),
+    # These have an event of their own that lights the box.
+    PatternName.ISOLATION: (),
+    PatternName.MEMORY_RETRIEVAL: (),
+    PatternName.MEMORY_WRITE: (),
 }
 STEP_BOX = {
-    "prepare": "assemble",
+    "prepare": "supervisor",
     "load_memory": "load_memory",
     "save_memory": "save_memory",
     "knowledge": "knowledge",
     "coding": "coding",
     "research": "research",
 }
-OUTSIDE_TOOLS = ("web_search", "load_github_repo")
+TOOL_BOXES = {
+    "search_documents": ("search_documents", "documents"),
+    "get_surrounding_text": ("search_documents", "documents"),
+    "list_documents": ("search_documents", "documents"),
+    "list_files": ("search_code", "code"),
+    "grep_code": ("search_code", "code"),
+    "search_code": ("search_code", "code"),
+    "read_lines": ("search_code", "code"),
+    "load_github_repo": ("load_github", "web"),
+    "web_search": ("web_search", "web"),
+    "read_scratchpad": ("read_scratchpad", "scratchpad"),
+    "list_scratchpad": ("read_scratchpad", "scratchpad"),
+    "find_tools": ("find_tools",),
+}
 
 # Layout, in chart units. y grows downward.
-_LEFT, _RIGHT = 112, 1000
-_LANES = {
-    "Agents": (0, 158),
-    "Retrieval (RAG)": (166, 222),
-    "Context engineering": (230, 332),
-    "Memory and stores": (340, 396),
-}
-HEIGHT = 396
-_ROW = 40
+WIDTH, HEIGHT = 1000, 400
+_TITLE = 24  # room for a group's title
+GROUPS = (
+    Group("Harness", 205, 0, 385, 158),
+    Group("Tools", 0, 172, 162, 228, TOOLS),
+    Group("Hooks", 170, 172, 150, 228, HOOKS),
+    Group("Data sources", 328, 172, 135, 228, DATA_SOURCES),
+    Group("Memory", 471, 172, 119, 228, MEMORY),
+    Group("Context window", 625, 0, 200, HEIGHT),
+)
 
 
-def _row(boxes: Sequence[Box], page: str, centre: float, gap: float) -> list[PlacedBox]:
-    width = (_RIGHT - _LEFT - 10 - gap * (len(boxes) - 1)) / len(boxes)
+def _stack(group: Group) -> list[PlacedBox]:
+    """The rows of a group. A short list keeps the same row height as the longest one."""
+    step = (group.height - _TITLE - 4) / len(HOOKS)
     return [
-        PlacedBox(box, page, _LEFT + index * (width + gap), centre, width, _ROW)
-        for index, box in enumerate(boxes)
+        PlacedBox(box, group.x + 5, group.y + _TITLE + index * step, group.width - 10, step - 3)
+        for index, box in enumerate(group.rows)
     ]
 
 
-def _place() -> list[PlacedBox]:
-    width, middle = 112, 79
-    columns = {
-        QUESTION: 112, LOAD_MEMORY: 242, SUPERVISOR: 372, CRITIC: 646, ANSWER: 762, SAVE_MEMORY: 878,
-    }  # fmt: skip
-    agents = [
+def _window(group: Group) -> list[PlacedBox]:
+    step = (group.height - _TITLE - 4) / len(WINDOW)
+    return [
         PlacedBox(
-            box, MEMORY_PAGE if "memory" in box.id else AGENTS_PAGE, x, middle, width - 14 * (x > 600), _ROW
+            Box(f"window_{category}", label, "Part of the newest model call.", CONTEXT_PAGE),
+            group.x + 8,
+            group.y + _TITLE + index * step,
+            group.width - 16,
+            step - 4,
+            CATEGORY_STYLE[category][1],
         )
-        for box, x in columns.items()
-    ]
-    agents += [
-        PlacedBox(box, AGENTS_PAGE, 508, 21 + index * 38.5, 114, 32)
-        for index, box in enumerate([DIRECT, KNOWLEDGE, CODING, RESEARCH])
-    ]
-    return [
-        *agents,
-        *_row(RETRIEVAL, RETRIEVAL_PAGE, 194, 8),
-        *_row(CONTEXT_TOP, CONTEXT_PAGE, 256, 12),
-        *_row(CONTEXT_BOTTOM, CONTEXT_PAGE, 306, 12),
-        *_row(STORES, MEMORY_PAGE, 368, 12),
+        for index, (category, label) in enumerate(WINDOW.items())
     ]
 
 
-BOXES = _place()
+BOXES = [
+    PlacedBox(USER, 0, 63, 66, 44),
+    PlacedBox(QUESTION, 84, 63, 103, 44),
+    PlacedBox(SUPERVISOR, 213, 63, 112, 44),
+    PlacedBox(KNOWLEDGE, 347, 26, 112, 38),
+    PlacedBox(CODING, 347, 69, 112, 38),
+    PlacedBox(RESEARCH, 347, 112, 112, 38),
+    PlacedBox(CRITIC, 481, 63, 101, 44),
+    *(placed for group in GROUPS for placed in _stack(group)),
+    *_window(GROUPS[-1]),
+    PlacedBox(MODEL, 860, 55, 140, 60),
+    PlacedBox(ANSWER, 860, 205, 140, 60),
+]
 _BY_ID = {placed.box.id: placed for placed in BOXES}
 
 
 def boxes_for(event: Event) -> tuple[str, ...]:
     match event:
         case RunEvent():
-            return ("question",) if event.status == "started" else ("answer",)
+            return ("user", "question") if event.status == "started" else ("answer",)
         case AgentEvent():
             return (STEP_BOX[event.step],)
-        case ModelCallEvent(role="main"):
-            return ("final_context", "model", "answer")
-        case ModelCallEvent(role="worker") if event.step in STEP_BOX:
-            return ("final_context", "model")
         case ModelCallEvent():
-            return ("model",)
+            return ("model", "answer") if event.role == "main" else ("model",)
         case RetrievalEvent():
-            uses_index = event.stage is RetrievalStage.DENSE and event.status != "skipped"
-            return (event.stage.value, "vector_index") if uses_index else (event.stage.value,)
+            # A stage that is skipped does not mean that the search was.
+            return () if event.status == "skipped" else ("search_documents", "documents")
         case CheckpointEvent():
             return ("short_term",)
         case ContextOperationEvent():
-            box_id = PATTERN_BOX[event.pattern]
-            if event.pattern in (PatternName.MEMORY_RETRIEVAL, PatternName.MEMORY_WRITE):
-                return ()  # the step itself already lights this box
-            return (box_id, "scratchpad") if event.scratchpad_refs else (box_id,)
-        case BudgetEvent():
-            return ("budget",)
+            boxes = PATTERN_BOXES[event.pattern]
+            return (*boxes, "scratchpad") if event.scratchpad_refs else boxes
         case ToolCallEvent():
-            outside = event.tool_name in OUTSIDE_TOOLS and event.status != "skipped"
-            return ("tool_registry", "external") if outside else ("tool_registry",)
+            boxes = TOOL_BOXES.get(event.tool_name, ())  # a model can make up a name
+            return boxes[:1] if event.status == "skipped" else boxes
         case PlanEvent():
             return ("supervisor",)
-        case RoutingEvent():
-            direct = event.target == "answer" and event.source in ("load_memory", "plan")
-            return ("direct_answer",) if direct else ()
         case CritiqueEvent():
             return ("critic",)
+        case RoutingEvent():
+            return ()
         case MemoryEvent():
             return (event.memory_kind,)
         case ApprovalEvent():
-            return ()
+            return ("ask_you",)
     raise ValueError(f"{event.kind} has no place on the map")
 
 
@@ -241,74 +247,88 @@ def _duration(ms: float) -> str:
 
 
 def _note(box_id: str, event: Event, times: int) -> str:
-    if box_id == "question":
-        return "✓ received"
-    if box_id == "final_context" and isinstance(event, ModelCallEvent):
-        return f"{event.input_tokens} tokens"
     if event.status == "started":
-        return "● running"
+        return "●"
     if box_id == "short_term":
-        return f"✓ saved {times}×"
-    mark = {"completed": "✓", "failed": "✕ failed", "cancelled": "■ stopped", "skipped": "– skipped"}[
-        event.status
-    ]
-    return f"{mark} {_duration(event.duration_ms)}" if event.duration_ms is not None else mark
+        return f"✓ {times}×"
+    mark = {"completed": "✓", "failed": "✕", "cancelled": "■", "skipped": "–"}[event.status]
+    timed = event.duration_ms is not None and event.status == "completed"
+    return f"{mark} {_duration(event.duration_ms)}" if timed else mark
 
 
 def map_states(events: Sequence[Event]) -> dict[str, BoxState]:
     """The state of every box, worked out only from recorded events."""
-    states = {
-        placed.box.id: BoxState("later", f"Phase {placed.box.phase}")
-        if placed.box.phase > BUILT_PHASE
-        else BoxState("ready")
-        for placed in BOXES
-    }
+    states = {placed.box.id: BoxState("ready") for placed in BOXES}
     times: dict[str, int] = {}
     for event in events:
         for box_id in boxes_for(event):
             if event.status != "started":
                 times[box_id] = times.get(box_id, 0) + 1
-            # Receiving the question, or building the context for a call, is done once it starts.
-            done = box_id in ("question", "final_context")
-            states[box_id] = BoxState(
-                "completed" if done else event.status,
-                _note(box_id, event, times.get(box_id, 0)),
-                getattr(event, "explanation", ""),
-            )
+            detail = getattr(event, "explanation", "")
+            if box_id in ("user", "question"):  # received, so already done
+                states[box_id] = BoxState("completed")
+            else:
+                states[box_id] = BoxState(event.status, _note(box_id, event, times.get(box_id, 0)), detail)
+    states.update(_window_states(events))
     return states
 
 
-def _lines() -> list[dict[str, float]]:
+def _window_states(events: Sequence[Event]) -> dict[str, BoxState]:
+    """What the newest call of an agent or of the answer received. Small helper calls are left out."""
+    calls = [event for event in events if isinstance(event, ModelCallEvent) and event.role != "utility"]
+    if not calls:
+        return {}
+    call = calls[-1]
+    result = {}
+    for item in call.input_split:
+        if item.tokens.value:
+            labels = [block.label for block in call.context.blocks if block.category == item.category]
+            state = "started" if call.status == "started" else "completed"
+            result[f"window_{item.category}"] = BoxState(state, short(item.tokens.value), "\n".join(labels))
+    return result
+
+
+def _lines() -> list[dict]:
+    def across(start: float, end: float, y: float, end_y: float | None = None) -> dict:
+        return {"x1": start, "y1": y, "x2": end, "y2": y if end_y is None else end_y, "down": False}
+
     def right(box_id: str) -> float:
         return _BY_ID[box_id].x + _BY_ID[box_id].width
 
-    middle = _BY_ID["question"].y
-    chain = [
-        ("question", "load_memory"),
-        ("load_memory", "supervisor"),
-        ("critic", "answer"),
-        ("answer", "save_memory"),
+    middle = 85
+    harness, window = GROUPS[0], GROUPS[-1]
+    lines = [
+        across(right("user"), _BY_ID["question"].x, middle),
+        across(right("question"), harness.x, middle),
+        across(harness.x + harness.width, window.x, middle),
+        across(window.x + window.width, _BY_ID["model"].x, middle),
     ]
-    lines = [{"x1": right(a), "y1": middle, "x2": _BY_ID[b].x, "y2": middle} for a, b in chain]
-    for agent in ("direct_answer", "knowledge", "coding", "research"):
+    for agent in ("knowledge", "coding", "research"):
         placed = _BY_ID[agent]
-        lines.append({"x1": right("supervisor"), "y1": middle, "x2": placed.x, "y2": placed.y})
-        lines.append({"x1": right(agent), "y1": placed.y, "x2": _BY_ID["critic"].x, "y2": middle})
+        centre = placed.y + placed.height / 2
+        lines.append(across(right("supervisor"), placed.x, middle, centre))
+        lines.append(across(right(agent), _BY_ID["critic"].x, centre, middle))
+    model, answer = _BY_ID["model"], _BY_ID["answer"]
+    x = model.x + model.width / 2
+    lines.append({"x1": x, "y1": model.y + model.height, "x2": x, "y2": answer.y, "down": True})
     return lines
 
 
 def page_for(box_id: str) -> str | None:
     placed = _BY_ID.get(box_id)
-    return placed.page if placed else None
+    return placed.box.page if placed else None
 
 
 def map_data(events: Sequence[Event]) -> dict:
     """Everything the browser needs to draw the map."""
     states = map_states(events)
     return {
-        "width": _RIGHT,
+        "width": WIDTH,
         "height": HEIGHT,
-        "lanes": [{"title": title, "top": top, "bottom": bottom} for title, (top, bottom) in _LANES.items()],
+        "groups": [
+            {"title": group.title, "x": group.x, "y": group.y, "width": group.width, "height": group.height}
+            for group in GROUPS
+        ],
         "lines": _lines(),
         "boxes": [
             {
@@ -316,9 +336,10 @@ def map_data(events: Sequence[Event]) -> dict:
                 "label": placed.box.label,
                 "help": placed.box.help,
                 "x": placed.x,
-                "y": placed.y - placed.height / 2,
+                "y": placed.y,
                 "width": placed.width,
                 "height": placed.height,
+                "color": placed.color,
                 "state": states[placed.box.id].state,
                 "note": states[placed.box.id].note,
                 "detail": states[placed.box.id].detail,

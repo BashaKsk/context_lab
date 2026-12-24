@@ -15,21 +15,15 @@ EventStatus = Literal["started", "completed", "failed", "skipped", "cancelled"]
 
 class PatternName(StrEnum):
     DEDUPLICATION = "deduplication"
-    PRUNING = "pruning"
     EXTRACTION = "extraction"
     TRUNCATION = "truncation"
     COMPACTION = "compaction"
-    SUMMARIZATION = "summarization"
     OFFLOADING = "scratchpad_offloading"
     RESTORATION = "context_restoration"
     ISOLATION = "context_isolation"
     TOOL_SELECTION = "dynamic_tool_selection"
-    RELEVANCE_FILTER = "relevance_filter"
     MEMORY_RETRIEVAL = "memory_retrieval"
     MEMORY_WRITE = "memory_write"
-    BUDGETING = "token_budgeting"
-    QUARANTINE = "quarantine"
-    FAILURE_CHECK = "failure_check"
 
 
 class Usage(Frozen):
@@ -142,13 +136,6 @@ class ToolCallEvent(EventBase):
     error: str | None = None
 
 
-class BudgetEvent(EventBase):
-    kind: Literal["budget"] = "budget"
-    limit: int
-    used: TokenCount
-    action: str
-
-
 class ContextOperationEvent(EventBase):
     kind: Literal["context_operation"] = "context_operation"
     pattern: PatternName
@@ -222,7 +209,6 @@ Event = Annotated[
     | RetrievalEvent
     | CheckpointEvent
     | ToolCallEvent
-    | BudgetEvent
     | ContextOperationEvent
     | PlanEvent
     | RoutingEvent

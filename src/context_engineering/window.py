@@ -31,8 +31,6 @@ class Item:
     message: AnyMessage | None = None
     pinned: bool = False
     group: str | None = None  # a tool call and its results, which providers accept only together
-    signature: str | None = None  # tool name and arguments, to spot repeats
-    evidence: bool = False
 
     @property
     def id(self) -> str:
@@ -73,13 +71,6 @@ def system_item(text: str, block_id: str = "system", label: str = "System instru
     return Item(make_block(block_id, ContextCategory.SYSTEM, label, text, "system"), "system", pinned=True)
 
 
-def notice_item(text: str, block_id: str) -> Item:
-    """A warning from our own checks. It is an instruction, so it belongs with the system text."""
-    return Item(
-        make_block(block_id, ContextCategory.SYSTEM, "Notice from the checks", text, "system"), "system"
-    )
-
-
 def tools_item(tools: Sequence[BaseTool]) -> Item:
     text = json.dumps([convert_to_openai_tool(tool) for tool in tools])
     names = ", ".join(tool.name for tool in tools)
@@ -87,8 +78,8 @@ def tools_item(tools: Sequence[BaseTool]) -> Item:
     return Item(block, "tools", pinned=True)
 
 
-def lead_item(block: ContextBlock, *, evidence: bool = False, pinned: bool = False) -> Item:
-    return Item(block, "lead", evidence=evidence, pinned=pinned)
+def lead_item(block: ContextBlock, *, pinned: bool = False) -> Item:
+    return Item(block, "lead", pinned=pinned)
 
 
 def message_items(messages: Sequence[AnyMessage], question_label: str = "Current question") -> list[Item]:
@@ -108,7 +99,7 @@ def message_items(messages: Sequence[AnyMessage], question_label: str = "Current
     items = []
     for index, message in enumerate(messages):
         block_id = message.id or f"m{index}"
-        group = signature = None
+        group = None
         match message:
             case HumanMessage() if index == last_human:
                 block = make_block(block_id, ContextCategory.USER, question_label, message.text, "user")
@@ -119,7 +110,6 @@ def message_items(messages: Sequence[AnyMessage], question_label: str = "Current
             case ToolMessage():
                 call = calls.get(message.tool_call_id, {"name": message.name or "tool", "args": {}})
                 group = groups.get(message.tool_call_id)
-                signature = json.dumps([call["name"], call["args"]], sort_keys=True, default=str)
                 label = f"Result of {call['name']}"
                 block = make_block(block_id, ContextCategory.TOOL_OUTPUTS, label, message.text, "untrusted")
             case AIMessage(tool_calls=[_, *_]):
@@ -135,7 +125,7 @@ def message_items(messages: Sequence[AnyMessage], question_label: str = "Current
                     block_id, ContextCategory.HISTORY, "Earlier reply", message.text, "derived"
                 )
         pinned = index == last_human or (group is not None and group == newest_group)
-        items.append(Item(block, "message", message, pinned, group, signature))
+        items.append(Item(block, "message", message, pinned, group))
     return items
 
 

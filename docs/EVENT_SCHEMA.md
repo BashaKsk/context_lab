@@ -48,15 +48,13 @@ The definitions are in `src/events/models.py`. Unknown fields and kinds are reje
 | `tool_call` | Tool, arguments, size of the result, problem |
 | `retrieval` | One search stage: queries, how many in and out, the best hits |
 | `context_operation` | One context technique: before, after, what was removed, moved or transformed |
-| `budget` | Limit, use, what happens next |
 | `memory` | Read, added, updated, replaced, rejected |
 | `critique` | Verdict, problems, conflicts, follow-up tasks |
 | `approval` | What was asked, and the answer |
 | `checkpoint` | LangGraph saved the chat |
 
-A context operation names its technique: deduplication, pruning, extraction, truncation, compaction, summarization,
-scratchpad offloading, context restoration, context isolation, dynamic tool selection, relevance filter, memory
-retrieval, memory write, token budgeting, quarantine or failure check.
+A context operation names its technique: deduplication, extraction, scratchpad offloading, compaction, truncation,
+context restoration, context isolation, dynamic tool selection, memory retrieval or memory write.
 
 Events carry short previews. The full, redacted text is kept once, in the `SnapshotStore`.
 
@@ -105,15 +103,13 @@ Each technique has its own picture in `src/ui/visualizations/patterns.py`, drawn
 | Technique | Picture |
 |---|---|
 | Deduplication | Copies joining into one card |
-| Pruning, relevance filter | Cards, with the removed ones struck out and the reason |
 | Extraction | The source text with the kept passages highlighted |
 | Truncation | A bar cut at the limit |
-| Compaction, summarisation | Many cards becoming one |
+| Compaction | Many cards becoming one |
 | Offloading, restoration | Window and scratchpad side by side |
 | Isolation | What the agent got, and what it did not |
 | Tool selection | All tools as chips, the chosen ones filled |
 | Memory | Cards moving in, or into their lanes |
-| Quarantine | The held-back text behind a warning border |
 
 The live context window is one stacked bar in seven categories: system instructions, your message, conversation
 history, tool definitions, tool outputs, retrieved documents and memories.

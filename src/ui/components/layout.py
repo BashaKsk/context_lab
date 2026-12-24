@@ -28,7 +28,7 @@ def fit_panels() -> None:
         ".stMainBlockContainer .stVerticalBlock{gap:.5rem}"
         "[class*='st-key-panel_'],div:has(>[class*='st-key-panel_'])"
         # What the map leaves free. Its own height is set in system_map.css.
-        "{height:max(170px,calc(100vh - max(330px,50vh - 66px) - 125px))!important}"
+        "{height:max(170px,calc(100vh - max(360px,56vh - 66px) - 125px))!important}"
         ".st-key-panel_chat,div:has(>.st-key-panel_chat){height:max(300px,calc(100vh - 124px))!important}"
         # Streamlit fixes the height through the flex size, which would win over the rules above.
         "div:has(>[class*='st-key-panel_']){flex:0 0 auto!important}"

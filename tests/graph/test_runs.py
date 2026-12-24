@@ -46,7 +46,7 @@ def test_run_streams_a_reply_and_records_every_step(settings):
     run = ask(session, settings)
     assert run.status == "completed"
     assert "scripted reply" in run.text
-    hidden = ("checkpoint", "context_operation", "budget")
+    hidden = ("checkpoint", "context_operation")
     steps = [(e.kind, e.step, e.status) for e in session.events.events(run.run_id) if e.kind not in hidden]
     assert steps == [
         ("run", "run", "started"),
@@ -66,8 +66,8 @@ def test_map_lights_up_only_what_ran(settings):
     states = map_states(session.events.events(ask(session, settings).run_id))
     done = {box for box, state in states.items() if state.state == "completed"}
     assert done == {
-        "question", "assemble", "final_context", "model", "direct_answer", "short_term", "answer",
-        "budget",
+        "user", "question", "supervisor", "model", "answer", "short_term",
+        "window_system_instructions", "window_user_messages",
     }  # fmt: skip
 
 
@@ -200,9 +200,8 @@ def test_documents_are_searched_and_cited(settings):
     blocks = model_call(session, run).context.blocks
     assert {block.trust for block in blocks if block.category == "retrieved_documents"} == {"untrusted"}
     states = map_states(session.events.events(run.run_id))
-    assert states["bm25"].state == "completed"
-    assert states["dense"].state == "skipped" and "not downloaded" in states["dense"].detail
-    assert states["vector_index"].state == "ready"
+    assert states["search_documents"].state == states["documents"].state == "completed"
+    assert states["window_retrieved_documents"].state == "completed"
 
 
 def test_old_sources_are_not_sent_again(settings):

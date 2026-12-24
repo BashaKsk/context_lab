@@ -4,7 +4,6 @@ from src.ui.components.context_panel import model_calls, render_blocks, render_c
 from src.ui.components.layout import detail_header, live
 from src.ui.components.operations import operations, render_operation
 from src.ui.state import get_session, get_settings
-from src.ui.visualizations.patterns import TITLES
 
 settings = get_settings()
 session = get_session(settings)
@@ -78,7 +77,8 @@ def changed() -> None:
 
 
 detail_header(
-    "Context", f"What each model call received, and the {len(TITLES)} ways it can be changed first."
+    "Context",
+    "What each model call received, and what deduplicate, extract, scratchpad, compact and truncate changed.",
 )
 one, two = st.tabs(["What was sent", "What was changed"])
 with one:

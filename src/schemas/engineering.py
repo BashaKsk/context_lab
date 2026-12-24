@@ -13,7 +13,6 @@ class ContextSettings(Frozen):
     switched_off: frozenset[str] = frozenset()  # names of operations
     offload_above: int = Field(default=1_500, ge=100)  # tokens
     extract_above: int = Field(default=800, ge=100)  # tokens
-    minimum_relevance: float = Field(default=0.45, ge=0, le=1)  # with the embedding model
     keep_recent: int = Field(default=4, ge=2)  # newest history messages never compacted
 
     def runs(self, operation: str) -> bool:

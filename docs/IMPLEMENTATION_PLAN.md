@@ -102,8 +102,8 @@ The judge is DeepSeek Flash too, so it may be kind to its own replies.
 
 ## 3. Next: test and fix
 
-1. ~~Run the offline tests and fix what fails.~~ Done.
-2. Open the other pages in a browser. The workspace is checked at 1440 × 860 and 1280 × 720.
+1. Run the offline tests again. They passed before the context techniques were cut to five and the map was redrawn.
+2. Open the other pages in a browser. The workspace needs another look too, since the map is new.
 3. Go through the demos in the README with DeepSeek Flash.
 4. Run the quick evaluation, then the full one.
 5. Tick the boxes above.
@@ -120,5 +120,4 @@ Steps 1 and 2 cost nothing. Steps 3 and 4 use the DeepSeek balance.
 | Files lost from Documents again, as on 19 December | A private remote, when wanted |
 | 8 GB of memory is tight | Small models, limits per session |
 | LangChain changes quickly | Locked versions, no beta features |
-| Failure checks raise false alarms | Called "possible"; tune with the evaluation |
 | Agents cost more than a search | Limits per question, shown on the Agents page |
