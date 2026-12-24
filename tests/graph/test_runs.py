@@ -66,7 +66,7 @@ def test_map_lights_up_only_what_ran(settings):
     states = map_states(session.events.events(ask(session, settings).run_id))
     done = {box for box, state in states.items() if state.state == "completed"}
     assert done == {
-        "user", "question", "supervisor", "model", "answer", "short_term",
+        "user", "question", "planner", "model", "answer", "short_term",
         "window_system_instructions", "window_user_messages",
     }  # fmt: skip
 

@@ -1,6 +1,6 @@
-"""The supervisor graph.
+"""The planner graph.
 
-load -> remember -> plan -> agents at work (in parallel) -> gather -> critic -> answer -> save memories
+load -> remember -> plan -> agents at work (in parallel) -> gather -> judge -> answer -> save memories
 
 A simple question skips the agents. In "search" mode one fixed document search replaces planning and agents.
 """
@@ -16,8 +16,8 @@ from langgraph.graph.state import CompiledStateGraph
 from langgraph.runtime import Runtime
 from langgraph.types import Send, interrupt
 
+from src.agents.planner import MOST_FOLLOW_UPS, available_agents, check_tasks, make_plan, review
 from src.agents.specialist import run_specialist
-from src.agents.supervisor import MOST_FOLLOW_UPS, available_agents, check_tasks, make_plan, review
 from src.config.models import describe_error
 from src.context_engineering.record import record_change
 from src.context_engineering.window import Item, lead_item, make_block, message_items, system_item
@@ -41,9 +41,9 @@ from src.schemas.context import ContextBlock, ContextCategory
 
 ANSWER_NODE = "answer"
 LAST_NODE = "save_memory"
-AGENT = "supervisor"
+AGENT = "planner"
 SPECIALISTS = ("knowledge", "coding", "research")
-CRITIC_ROUNDS = 2
+JUDGE_ROUNDS = 2
 AT_ONCE = 3
 MOST_SOURCES = 12
 
@@ -193,7 +193,7 @@ def retrieve(state: ChatState, runtime: Runtime[RunContext]) -> dict:
     return {"sources": [source.model_dump(mode="json") for source in sources], "searched": True}
 
 
-# The supervisor and its agents
+# The planner and its agents
 
 
 def plan(state: ChatState, runtime: Runtime[RunContext]) -> dict:
@@ -240,7 +240,7 @@ def specialist(state: SpecialistInput, runtime: Runtime[RunContext]) -> dict:
 
 
 def gather(state: ChatState, runtime: Runtime[RunContext]) -> dict:
-    """Skip tasks that waited for one that failed, then continue or call the critic."""
+    """Skip tasks that waited for one that failed, then continue or call the judge."""
     emitter = emitter_for(runtime, AGENT)
     failed = {task["id"] for task in state["tasks"] if task["status"] in ("failed", "skipped")}
     updates = []
@@ -257,15 +257,15 @@ def gather(state: ChatState, runtime: Runtime[RunContext]) -> dict:
     if waiting and not runtime.context.board.limit_reached:
         _route(step, "gather", "agents", "more_work", f"{note}. The next ones can start.")
         return {"tasks": updates, "route": "work"}
-    _route(step, "gather", "critic", "all_finished", f"{note}. The critic checks them.")
-    return {"tasks": updates, "route": "critic"}
+    _route(step, "gather", "judge", "all_finished", f"{note}. The judge checks them.")
+    return {"tasks": updates, "route": "judge"}
 
 
-def critic(state: ChatState, runtime: Runtime[RunContext]) -> dict:
+def judge(state: ChatState, runtime: Runtime[RunContext]) -> dict:
     context = runtime.context
     context.check_cancelled()
     number = state["rounds"] + 1
-    emitter = emitter_for(runtime, "critic").within(f"round{number}")
+    emitter = emitter_for(runtime, "judge").within(f"round{number}")
     findings = [Finding.model_validate(item) for item in state["findings"]]
     # Code first: these problems do not need a model to be found.
     problems = [f"{item.agent}: {gap}" for item in findings for gap in item.gaps]
@@ -280,7 +280,7 @@ def critic(state: ChatState, runtime: Runtime[RunContext]) -> dict:
     conflicts: list[str] = []
     with emitter.span(
         CritiqueEvent,
-        "critic",
+        "judge",
         verdict="insufficient",
         explanation="Checking the findings against their sources",
     ) as span:
@@ -293,18 +293,14 @@ def critic(state: ChatState, runtime: Runtime[RunContext]) -> dict:
             span.finish(
                 "failed",
                 problems=tuple(problems),
-                explanation=f"The critic could not finish, so the answer is not checked. {describe_error(error)}",
+                explanation=f"The judge could not finish, so the answer is not checked. {describe_error(error)}",
             )
-            problems.append("The critic could not check this answer.")
+            problems.append("The judge could not check this answer.")
         else:
             problems += result.unsupported
             conflicts = result.conflicts
             tried = {" ".join(item.objective.lower().split()) for item in findings}
-            if (
-                result.verdict == "insufficient"
-                and number < CRITIC_ROUNDS
-                and not context.board.limit_reached
-            ):
+            if result.verdict == "insufficient" and number < JUDGE_ROUNDS and not context.board.limit_reached:
                 ideas = check_tasks(result.follow_ups[:MOST_FOLLOW_UPS], agents, prefix=f"r{number}t")
                 follow_ups = [task for task in ideas if " ".join(task.objective.lower().split()) not in tried]
             span.finish(
@@ -318,7 +314,7 @@ def critic(state: ChatState, runtime: Runtime[RunContext]) -> dict:
     if follow_ups:
         names = ", ".join(dict.fromkeys(task.agent for task in follow_ups))
         _route(
-            emitter, "critic", names, "insufficient", f"Sent {len(follow_ups)} follow-up tasks to: {names}."
+            emitter, "judge", names, "insufficient", f"Sent {len(follow_ups)} follow-up tasks to: {names}."
         )
         return {
             "rounds": number,
@@ -327,7 +323,7 @@ def critic(state: ChatState, runtime: Runtime[RunContext]) -> dict:
             "route": "work",
         }
     _route(
-        emitter, "critic", ANSWER_NODE, "good_enough" if not gaps else "limit_or_no_way_forward",
+        emitter, "judge", ANSWER_NODE, "good_enough" if not gaps else "limit_or_no_way_forward",
         "The findings are ready." if not gaps else "The answer goes out with its gaps named.",
     )  # fmt: skip
     return {"rounds": number, "gaps": gaps, "route": ANSWER_NODE}
@@ -346,7 +342,7 @@ def next_step(state: ChatState) -> str | list[Send]:
         and all(status.get(need) == "done" for need in task["brief"]["depends_on"])
     ][:AT_ONCE]
     if not ready:
-        return "critic"
+        return "judge"
     everything = [item.block.model_dump(mode="json") for item in message_items(state["messages"])]
     return [
         Send(
@@ -409,7 +405,7 @@ def _finding_items(findings: Sequence[Finding], gaps: Sequence[str]) -> list[Ite
         items.append(lead_item(block, pinned=True))
     if gaps:
         text = "Known problems with the findings:\n" + "\n".join(f"- {gap}" for gap in dict.fromkeys(gaps))
-        block = make_block("gaps", ContextCategory.TOOL_OUTPUTS, "The critic's notes", text, "derived")
+        block = make_block("gaps", ContextCategory.TOOL_OUTPUTS, "The judge's notes", text, "derived")
         items.append(lead_item(block, pinned=True))
     return items
 
@@ -561,7 +557,7 @@ def build_chat_graph(checkpointer: BaseCheckpointSaver) -> CompiledStateGraph:
     for name in SPECIALISTS:
         graph.add_node(name, specialist, input_schema=SpecialistInput)
     graph.add_node("gather", gather)
-    graph.add_node("critic", critic)
+    graph.add_node("judge", judge)
     graph.add_node(ANSWER_NODE, answer)
     graph.add_node(LAST_NODE, save_memory)
 
@@ -569,11 +565,11 @@ def build_chat_graph(checkpointer: BaseCheckpointSaver) -> CompiledStateGraph:
     graph.add_edge("prepare", "load_memory")
     graph.add_conditional_edges("load_memory", next_step, ["plan", "retrieve", ANSWER_NODE])
     graph.add_edge("retrieve", ANSWER_NODE)
-    graph.add_conditional_edges("plan", next_step, [*SPECIALISTS, "critic", ANSWER_NODE])
+    graph.add_conditional_edges("plan", next_step, [*SPECIALISTS, "judge", ANSWER_NODE])
     for name in SPECIALISTS:
         graph.add_edge(name, "gather")
-    graph.add_conditional_edges("gather", next_step, [*SPECIALISTS, "critic"])
-    graph.add_conditional_edges("critic", next_step, [*SPECIALISTS, ANSWER_NODE])
+    graph.add_conditional_edges("gather", next_step, [*SPECIALISTS, "judge"])
+    graph.add_conditional_edges("judge", next_step, [*SPECIALISTS, ANSWER_NODE])
     graph.add_edge(ANSWER_NODE, LAST_NODE)
     graph.add_edge(LAST_NODE, END)
     return graph.compile(checkpointer=checkpointer)

@@ -7,7 +7,7 @@ memory and evaluation have not been tried with a real model.** [IMPLEMENTATION_P
 |---|---|
 | **ARCHITECTURE.md** (this file) | The whole design, search, sessions, models, security |
 | [CONTEXT_ENGINEERING.md](CONTEXT_ENGINEERING.md) | How each model call's context is built, and memory |
-| [AGENT_ORCHESTRATION.md](AGENT_ORCHESTRATION.md) | The supervisor graph, agents, tools, approvals, limits |
+| [AGENT_ORCHESTRATION.md](AGENT_ORCHESTRATION.md) | The planner graph, agents, tools, approvals, limits |
 | [EVENT_SCHEMA.md](EVENT_SCHEMA.md) | Events, token counts, redaction, what draws what |
 | [IMPLEMENTATION_PLAN.md](IMPLEMENTATION_PLAN.md) | Phases, acceptance criteria, what is untested |
 
@@ -49,7 +49,7 @@ flowchart TB
     CP[InMemorySaver]
   end
   subgraph CORE["Orchestration, in the worker thread"]
-    SG[Supervisor graph]
+    SG[Planner graph]
     AG[Knowledge, Coding, Research]
     MW[ObservedAgent middleware]
     CE[ContextEngine]
@@ -152,7 +152,7 @@ Without the two local models (about 147 MB, downloaded only when the user clicks
 skipped and keyword search takes over. The page says so.
 
 **Citations.** Sources get short ids such as `[S3]`. Code checks that every cited id was really sent. In agents mode the
-critic also judges whether the source supports the claim.
+judge also judges whether the source supports the claim.
 
 ---
 
@@ -161,7 +161,7 @@ critic also judges whether the source supports the claim.
 | Role | Used for | Thinking |
 |---|---|---|
 | main | The final answer | `CONTEXTLAB_THINKING`, "low" by default |
-| worker | Planning, agents, critic: the main model's name | off |
+| worker | Planning, agents, judge: the main model's name | off |
 | utility | Rewriting, grading, compaction, memory extraction, the evaluation's judge | off |
 
 The default for all three is `deepseek:deepseek-flash`. For deployment, set `CONTEXTLAB_MAIN_MODEL` to
@@ -210,8 +210,8 @@ src/memory/               long-term memory, extraction
 src/scratchpad/           originals of what left a window
 src/tools/                registry, catalog, code reader, web search
 src/middleware/           ObservedAgent
-src/agents/               specialists, planner and critic
-src/graphs/               supervisor graph, runner, session, run board
+src/agents/               specialists, planner and judge
+src/graphs/               planner graph, runner, session, run board
 src/evaluation/           questions, metrics, judge, runner
 src/ui/                   components and pictures
 data/evaluation/          invented documents and 25 questions

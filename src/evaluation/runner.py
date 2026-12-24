@@ -57,7 +57,7 @@ class Comparison:
 COMPARISONS = {
     "search": Comparison(
         "Vanilla, advanced and agents",
-        "The same questions, answered with a plain search, a tuned search, and the supervisor with its agents.",
+        "The same questions, answered with a plain search, a tuned search, and the planner with its agents.",
         (
             Arm("Vanilla", RunOptions(mode="search", search=VANILLA, memory=False), (2, 2)),
             Arm("Advanced", RunOptions(mode="search", search=ADVANCED, memory=False), (3, 3)),

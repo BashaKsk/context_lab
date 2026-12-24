@@ -87,7 +87,7 @@ def decisions(events) -> None:
                 f"→ **{plain(event.target)}** :gray[{plain(event.reason)}]  \n{plain(event.explanation)}"
             )
             continue
-        name = "Plan" if isinstance(event, PlanEvent) else "Critic"
+        name = "Plan" if isinstance(event, PlanEvent) else "Judge"
         st.markdown(f"{STATUS_ICON[event.status]} **{name}**  \n{plain(event.explanation)}")
         for problem in (*event.problems, *event.conflicts) if isinstance(event, CritiqueEvent) else ():
             st.markdown(f"- {plain(problem)}")

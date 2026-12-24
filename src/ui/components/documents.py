@@ -116,7 +116,7 @@ def answer_mode(session: SessionContext, key: str) -> None:
         st.rerun()
     st.caption(
         {
-            AGENTS: "A supervisor plans, agents search in their own contexts, and a critic checks the result.",
+            AGENTS: "A planner splits the work, workers search on their own, and a judge checks the result.",
             OFF: "Straight to the model. Your documents are ignored.",
             "Vanilla": "One search by meaning, always the top 4 passages.",
             "Advanced": "Better question, two kinds of search, reranking, then only the useful sentences.",

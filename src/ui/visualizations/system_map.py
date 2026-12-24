@@ -73,11 +73,11 @@ class BoxState:
 
 USER = Box("user", "User", "You.")
 QUESTION = Box("question", "User prompt", "Your message starts a run.")
-SUPERVISOR = Box("supervisor", "Supervisor", "Plans the work and hands tasks to the agents.")
+PLANNER = Box("planner", "Planner", "Plans the work and hands tasks to the workers.")
 KNOWLEDGE = Box("knowledge", "Knowledge", "This agent searches your documents.")
 CODING = Box("coding", "Coding", "This agent searches and explains source code.")
 RESEARCH = Box("research", "Research", "This agent searches the web and compares sources.")
-CRITIC = Box("critic", "Critic", "Checks the findings and can send work back once.")
+JUDGE = Box("judge", "Judge", "Checks the findings and can send work back once.")
 MODEL = Box("model", "Model", "Reads the context window and replies, or asks for a tool.", CONTEXT_PAGE)
 ANSWER = Box("answer", "Response", "The finished reply.")
 
@@ -139,7 +139,7 @@ PATTERN_BOXES: dict[PatternName, tuple[str, ...]] = {
     PatternName.MEMORY_WRITE: (),
 }
 STEP_BOX = {
-    "prepare": "supervisor",
+    "prepare": "planner",
     "load_memory": "load_memory",
     "save_memory": "save_memory",
     "knowledge": "knowledge",
@@ -167,6 +167,7 @@ _TITLE = 20  # room for a group's title
 _USAGE = 24  # room for the bar that shows how full the window is
 GROUPS = (
     Group("Harness", 205, 0, 385, 158),
+    Group("Workers", 341, 20, 124, 134),
     Group("Tools", 0, 172, 162, 228, TOOLS),
     Group("Hooks", 170, 172, 150, 228, HOOKS),
     Group("Data sources", 328, 172, 135, 228, DATA_SOURCES),
@@ -203,11 +204,11 @@ def _window(group: Group) -> list[PlacedBox]:
 BOXES = [
     PlacedBox(USER, 0, 63, 66, 44),
     PlacedBox(QUESTION, 84, 63, 103, 44),
-    PlacedBox(SUPERVISOR, 213, 63, 112, 44),
-    PlacedBox(KNOWLEDGE, 347, 26, 112, 38),
-    PlacedBox(CODING, 347, 69, 112, 38),
-    PlacedBox(RESEARCH, 347, 112, 112, 38),
-    PlacedBox(CRITIC, 481, 63, 101, 44),
+    PlacedBox(PLANNER, 213, 63, 112, 44),
+    PlacedBox(KNOWLEDGE, 347, 41, 112, 34),
+    PlacedBox(CODING, 347, 78, 112, 34),
+    PlacedBox(RESEARCH, 347, 115, 112, 34),
+    PlacedBox(JUDGE, 481, 63, 101, 44),
     *(placed for group in GROUPS for placed in _stack(group)),
     *_window(GROUPS[-1]),
     PlacedBox(MODEL, 860, 55, 140, 60),
@@ -236,9 +237,9 @@ def boxes_for(event: Event) -> tuple[str, ...]:
             boxes = TOOL_BOXES.get(event.tool_name, ())  # a model can make up a name
             return boxes[:1] if event.status == "skipped" else boxes
         case PlanEvent():
-            return ("supervisor",)
+            return ("planner",)
         case CritiqueEvent():
-            return ("critic",)
+            return ("judge",)
         case RoutingEvent():
             return ()
         case MemoryEvent():
@@ -326,25 +327,22 @@ def _usage(call: ModelCallEvent | None, limit: int) -> dict:
 
 
 def _lines() -> list[dict]:
-    def across(start: float, end: float, y: float, end_y: float | None = None) -> dict:
-        return {"x1": start, "y1": y, "x2": end, "y2": y if end_y is None else end_y, "down": False}
+    def across(start: float, end: float, y: float) -> dict:
+        return {"x1": start, "y1": y, "x2": end, "y2": y, "down": False}
 
     def right(box_id: str) -> float:
         return _BY_ID[box_id].x + _BY_ID[box_id].width
 
     middle = 85
-    harness, window = GROUPS[0], GROUPS[-1]
+    harness, workers, window = GROUPS[0], GROUPS[1], GROUPS[-1]
     lines = [
         across(right("user"), _BY_ID["question"].x, middle),
         across(right("question"), harness.x, middle),
+        across(right("planner"), workers.x, middle),
+        across(workers.x + workers.width, _BY_ID["judge"].x, middle),
         across(harness.x + harness.width, window.x, middle),
         across(window.x + window.width, _BY_ID["model"].x, middle),
     ]
-    for agent in ("knowledge", "coding", "research"):
-        placed = _BY_ID[agent]
-        centre = placed.y + placed.height / 2
-        lines.append(across(right("supervisor"), placed.x, middle, centre))
-        lines.append(across(right(agent), _BY_ID["critic"].x, centre, middle))
     model, answer = _BY_ID["model"], _BY_ID["answer"]
     x = model.x + model.width / 2
     lines.append({"x1": x, "y1": model.y + model.height, "x2": x, "y2": answer.y, "down": True})

@@ -1,4 +1,4 @@
-"""What the supervisor and its agents hand to each other."""
+"""What the planner and its agents hand to each other."""
 
 from typing import Any, Literal
 

@@ -28,8 +28,8 @@ def node_of(event: Event) -> str | None:
         case PlanEvent():
             return "plan"
         case CritiqueEvent():
-            return "critic"
-        case RetrievalEvent(agent_name="supervisor"):
+            return "judge"
+        case RetrievalEvent(agent_name="planner"):
             return "retrieve"
         case ModelCallEvent(role="main"):
             return "answer"
