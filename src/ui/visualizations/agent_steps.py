@@ -127,7 +127,7 @@ def _describe(event: Event, number: int) -> tuple[str, str, str] | None:
             return "tools", title, event.error or size
         case RetrievalEvent():
             kept = f"{event.candidates_in:,} → {event.candidates_out:,}" if event.candidates_out else ""
-            return "search", event.stage.value.replace("_", " ").capitalize(), kept
+            return "search", f"Search: {STAGE_NAME[event.stage]}", kept
         case ContextOperationEvent(pattern=PatternName.TOOL_SELECTION):
             names = ", ".join(block.label for block in event.output_context.blocks)
             return "tools", f"Loaded {names}", ""
