@@ -21,14 +21,17 @@ def compact_page() -> None:
     )
 
 
-def bottom_half() -> None:
-    """Size the workspace panels to the lower half of the window. The chat leaves room for its input box."""
+def fit_panels() -> None:
+    """The chat takes the full height of the window. The other panels fill the space under the map."""
     st.html(
         "<style>"
-        ".stMainBlockContainer>.stVerticalBlock,.stMainBlockContainer>div>.stVerticalBlock{gap:.5rem}"
+        ".stMainBlockContainer .stVerticalBlock{gap:.5rem}"
         "[class*='st-key-panel_'],div:has(>[class*='st-key-panel_'])"
-        "{height:max(230px,calc(50vh - 64px))!important}"
-        ".st-key-panel_chat,div:has(>.st-key-panel_chat){height:max(170px,calc(50vh - 128px))!important}"
+        # What the map leaves free. Its own height is set in system_map.css.
+        "{height:max(170px,calc(100vh - max(330px,50vh - 66px) - 125px))!important}"
+        ".st-key-panel_chat,div:has(>.st-key-panel_chat){height:max(300px,calc(100vh - 124px))!important}"
+        # Streamlit fixes the height through the flex size, which would win over the rules above.
+        "div:has(>[class*='st-key-panel_']){flex:0 0 auto!important}"
         "</style>"
     )
 
@@ -60,7 +63,7 @@ def top_bar(session: SessionContext, settings: Settings) -> None:
     options = model_choices(settings)
     current = selected_model(settings)
     title, model, files, tune, evaluation, new, stop = st.columns(
-        [3, 3, 2, 2, 2, 2, 2], vertical_alignment="center"
+        [132, 146, 124, 134, 118, 121, 95], vertical_alignment="center", gap="xsmall"
     )
     title.markdown("### ContextLab")
     choice = model.selectbox(

@@ -1,6 +1,6 @@
 # ContextLab: Agent Orchestration
 
-Status: written, not yet run. See [IMPLEMENTATION_PLAN.md](IMPLEMENTATION_PLAN.md).
+Status: written, offline tests pass, not tried with a real model yet. See [IMPLEMENTATION_PLAN.md](IMPLEMENTATION_PLAN.md).
 
 ---
 
@@ -99,7 +99,7 @@ One class, `ObservedAgent` in `src/middleware/agent.py`:
 | Search the web | Once per question |
 | Remember an instruction | Every time |
 
-LangGraph's `interrupt()` pauses the graph. The chat drawer shows the action with **Allow** and **Don't allow**, and the
+LangGraph's `interrupt()` pauses the graph. The chat column shows the action with **Allow** and **Don't allow**, and the
 arguments can be changed first. The answer resumes exactly that pause.
 
 The built-in `HumanInTheLoopMiddleware` was the first plan. Calling `interrupt()` ourselves lets "once per question"

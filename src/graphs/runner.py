@@ -224,6 +224,8 @@ class RunManager:
             self._stream(work, config, run, context, emitter)
             waiting = self._graph.get_state(config).interrupts
             if not waiting:
+                if not run.text:  # a model that does not stream sends no words on the way
+                    run._parts.append(self.saved_messages(run.conversation_id)[-1].text)
                 return
             work = Command(resume=self._ask_user(run, waiting, context))
 

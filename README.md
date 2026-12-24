@@ -3,7 +3,7 @@
 Watch AI agents work. One screen shows the system design, the context window, the timeline and the chat, and each part
 lights up as it really runs.
 
-> **Status:** every phase is written, but Phases 3 to 8 have not been run or tested yet. Expect bugs.
+> **Status:** every phase is written and all 158 offline tests pass. The agents have not been tried with a real model yet.
 > [What is checked and what is not](docs/IMPLEMENTATION_PLAN.md)
 
 ## Start it
@@ -36,10 +36,10 @@ Real answers use your DeepSeek balance. Agents use several calls per question.
 
 ## The screen
 
-- **Top half:** the design. Boxes light up as they run. Click one for its page.
-- **Bottom left:** what fills the context window, and what was changed to make it fit.
-- **Bottom middle:** the timeline.
-- **Bottom right:** the chat, and questions that need your yes.
+- **Top left:** the design. Boxes light up as they run. Click one for its page.
+- **Lower left:** what fills the context window, and what was changed to make it fit.
+- **Next to it:** the timeline.
+- **Right side, full height:** the chat, and questions that need your yes.
 - **Settings:** agents or a fixed search, memory, and a switch for every context step.
 
 ## Try this

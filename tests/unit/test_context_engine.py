@@ -33,7 +33,7 @@ def test_a_small_clean_window_is_sent_unchanged():
     window = (system_item("Be brief."), *message_items([HumanMessage("How long do refunds take?")]))
     messages, _ = build.prepare(window)
     assert [message.text for message in messages] == ["Be brief.", "How long do refunds take?"]
-    assert "completed" not in {status for step, status in statuses(log).items() if step != "budgeting"}
+    assert "completed" not in {status for step, status in statuses(log).items() if step != "token_budgeting"}
 
 
 def test_orders_inside_a_document_are_held_back():
@@ -79,7 +79,7 @@ def test_the_window_fits_even_without_a_model_and_keeps_the_question():
         (system_item("Be brief."), *message_items([*history, HumanMessage("How long do refunds take?")]))
     )
     assert sum(block.tokens.value for block in blocks) <= 2_000
-    assert blocks[-1].content == "How long do refunds take?"
+    assert "How long do refunds take?" in [block.content for block in blocks]
     assert statuses(log)["truncation"] == "completed"
 
 

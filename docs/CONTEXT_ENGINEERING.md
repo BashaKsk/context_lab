@@ -1,6 +1,6 @@
 # ContextLab: Context Engineering
 
-Status: written, not yet run. See [IMPLEMENTATION_PLAN.md](IMPLEMENTATION_PLAN.md).
+Status: written, offline tests pass, not tried with a real model yet. See [IMPLEMENTATION_PLAN.md](IMPLEMENTATION_PLAN.md).
 
 ---
 

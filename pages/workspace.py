@@ -1,4 +1,4 @@
-"""One full screen: the live map on top, and the context window, timeline and chat drawer below."""
+"""One full screen: the chat along the right side, and the live map, context window and timeline to its left."""
 
 import streamlit as st
 
@@ -7,13 +7,13 @@ from src.graphs.runner import RunInProgress
 from src.ui.components.approvals import render_approvals
 from src.ui.components.chat import render_chat
 from src.ui.components.context_panel import render_context_summary
-from src.ui.components.layout import bottom_half, live, top_bar
+from src.ui.components.layout import fit_panels, live, top_bar
 from src.ui.components.operations import render_changes
 from src.ui.components.system_map import render_system_map
 from src.ui.components.timeline import render_timeline
 from src.ui.state import get_session, get_settings, selected_model
 
-PANEL_HEIGHT = 300  # a starting size: bottom_half() fits the panels to the window
+PANEL_HEIGHT = 300  # a starting size: fit_panels() fits the panels to the window
 
 settings = get_settings()
 session = get_session(settings)
@@ -72,17 +72,19 @@ def ask() -> None:
         st.rerun()
 
 
-bottom_half()
-top_bar(session, settings)
-live(system_map, session, settings)
-left, middle, right = st.columns([4, 4, 3], gap="small")
-with left:
-    section("Context window", "pages/context_inspector.py")
-    live(context, session, settings)
-with middle:
-    section("Timeline", "pages/timeline.py")
-    live(timeline, session, settings)
-with right:
+fit_panels()
+everything, chat_column = st.columns([3, 1], gap="small")
+with everything:
+    top_bar(session, settings)
+    live(system_map, session, settings)
+    left, right = st.columns(2, gap="small")
+    with left:
+        section("Context window", "pages/context_inspector.py")
+        live(context, session, settings)
+    with right:
+        section("Timeline", "pages/timeline.py")
+        live(timeline, session, settings)
+with chat_column:
     section("Chat", "pages/memory_inspector.py")
     live(chat, session, settings)
     ask()

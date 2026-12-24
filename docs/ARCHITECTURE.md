@@ -1,7 +1,7 @@
 # ContextLab: Architecture
 
-Status on 24 December 2026: **all eight phases are written. Phases 1 and 2 were tested in part. Phases 3 to 8
-have never been run.** [IMPLEMENTATION_PLAN.md](IMPLEMENTATION_PLAN.md) lists what is checked and what is not.
+Status on 24 December 2026: **all eight phases are written and the offline tests pass. The agents,
+memory and evaluation have not been tried with a real model.** [IMPLEMENTATION_PLAN.md](IMPLEMENTATION_PLAN.md) lists what is checked and what is not.
 
 | Document | Covers |
 |---|---|
@@ -36,7 +36,7 @@ flowchart TB
     MAP[Live system map]
     CTX[Context window]
     TL[Timeline]
-    CHAT[Chat drawer<br/>and approvals]
+    CHAT[Chat column<br/>and approvals]
   end
   subgraph SESSION["SessionContext, one per browser session"]
     RM[RunManager<br/>worker thread]
@@ -84,8 +84,8 @@ Only the UI layer may import `streamlit`. A test enforces that.
 
 ## 3. One screen
 
-The workspace fills the window. The top half is the system map: the design itself, lit up by events. The bottom half
-holds the context window, the timeline and a small chat drawer on the right. Clicking a box, or "Open" on a panel,
+The workspace fills the window. The chat runs along the right side at full height. To its left, the system map is on
+top: the design itself, lit up by events. Below it are the context window and the timeline. Clicking a box, or "Open" on a panel,
 opens a detail page. A run carries on meanwhile.
 
 `src/ui/visualizations/system_map.py` works out every box from recorded events, so a box cannot light up unless that

@@ -1,7 +1,8 @@
 # ContextLab: Plan and status
 
-24 December 2026. All eight phases are written. At the user's request, Phases 3 to 8 were built straight through
-**without running anything**: no tests, no browser, no live questions. Expect bugs until section 3 is done.
+24 December 2026. All eight phases are written. Phases 3 to 8 were built straight through and tested afterwards: all
+158 offline tests pass, and the workspace was checked in a browser with the offline demo model. The agents, memory and
+evaluation have **not** been tried with a real model, and the other pages have not been checked in a browser since.
 
 ---
 
@@ -14,7 +15,7 @@
 | Python environment | `~/.venvs/contextlab`, outside Documents |
 | Approval | Asked before GitHub downloads and web searches, and before saving an instruction |
 | Local search models | Not downloaded for now (about 147 MB) |
-| Screen | One full-window page, with the chat as a small drawer at the bottom right |
+| Screen | One full-window page, with the chat at full height on the right and everything else to its left |
 
 ---
 
@@ -35,11 +36,11 @@ Much of this code has changed since, so these need checking again.
 
 ### Phase 2: Search
 
-The last test run gave 136 passed and 3 failed. The three were then fixed, but the tests were **not run again**.
+All its tests pass.
 
 - [ ] PDF, Markdown and text files upload, and chunks can be previewed.
 - [ ] All three index types return results, and the fallback to FLAT is explained.
-- [ ] HNSW finds at least 90% of FLAT's top 10.
+- [x] HNSW finds at least 90% of FLAT's top 10.
 - [x] The search tester shows each stage's ranks without calling a model.
 - [ ] Citations open the right passage.
 - [ ] 1,000 chunks stay under 2 GB of memory.
@@ -101,8 +102,8 @@ The judge is DeepSeek Flash too, so it may be kind to its own replies.
 
 ## 3. Next: test and fix
 
-1. Run the offline tests and fix what fails.
-2. Open every page, and check the full-window layout at a few window sizes.
+1. ~~Run the offline tests and fix what fails.~~ Done.
+2. Open the other pages in a browser. The workspace is checked at 1440 × 860 and 1280 × 720.
 3. Go through the demos in the README with DeepSeek Flash.
 4. Run the quick evaluation, then the full one.
 5. Tick the boxes above.
@@ -115,7 +116,7 @@ Steps 1 and 2 cost nothing. Steps 3 and 4 use the DeepSeek balance.
 
 | Risk | Answer |
 |---|---|
-| A lot of code that has never run | Section 3 |
+| A lot of code not yet tried with a real model | Section 3 |
 | Files lost from Documents again, as on 19 December | A private remote, when wanted |
 | 8 GB of memory is tight | Small models, limits per session |
 | LangChain changes quickly | Locked versions, no beta features |
