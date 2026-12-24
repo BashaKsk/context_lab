@@ -1,4 +1,6 @@
 .env
+.env.*
+!.env.example
 .venv/
 __pycache__/
 *.pyc
@@ -7,3 +9,5 @@ __pycache__/
 .coverage
 .DS_Store
 .streamlit/secrets.toml
+# An empty clone that GitHub Desktop made inside the project
+/contextlab/
