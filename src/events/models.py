@@ -1,7 +1,7 @@
 """The event contract between the engine and the screen. See docs/EVENT_SCHEMA.md.
 
-Kinds that belong to later phases (plan, routing, retrieval, memory, critique,
-approval) are added in the phase that emits them.
+Kinds that belong to later phases (plan, routing, memory, critique, approval)
+are added in the phase that emits them.
 """
 
 from datetime import UTC, datetime
@@ -12,6 +12,7 @@ from uuid import uuid4
 from pydantic import Field, TypeAdapter
 
 from src.schemas.context import CategoryTokens, ContextView, Frozen, TokenCount
+from src.schemas.rag import RetrievalStage
 
 EventStatus = Literal["started", "completed", "failed", "skipped", "cancelled"]
 
@@ -41,6 +42,7 @@ class Usage(Frozen):
     input_tokens: int = Field(ge=0)
     output_tokens: int = Field(ge=0)
     cached_input_tokens: int | None = None
+    reasoning_tokens: int | None = None  # part of output_tokens, billed but not shown
 
 
 class TextSpan(Frozen):
@@ -109,6 +111,26 @@ class ModelCallEvent(EventBase):
     error: str | None = None
 
 
+class StageHit(Frozen):
+    chunk_id: str
+    label: str
+    rank: int
+    score: float
+
+
+class RetrievalEvent(EventBase):
+    """One stage of a document search."""
+
+    kind: Literal["retrieval"] = "retrieval"
+    stage: RetrievalStage
+    queries: tuple[str, ...] = ()
+    candidates_in: int = 0
+    candidates_out: int = 0
+    hits: tuple[StageHit, ...] = ()  # the best ones, not always all
+    explanation: str
+    error: str | None = None
+
+
 class CheckpointEvent(EventBase):
     """LangGraph saved the conversation state (short-term memory)."""
 
@@ -153,6 +175,7 @@ Event = Annotated[
     RunEvent
     | AgentEvent
     | ModelCallEvent
+    | RetrievalEvent
     | CheckpointEvent
     | ToolCallEvent
     | BudgetEvent

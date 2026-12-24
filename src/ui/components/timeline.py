@@ -11,16 +11,33 @@ from src.events.models import (
     ContextOperationEvent,
     Event,
     ModelCallEvent,
+    RetrievalEvent,
     RunEvent,
     ToolCallEvent,
 )
+from src.schemas.rag import RetrievalStage
 
-_STATUS_ICON = {
+STATUS_ICON = {
     "started": ":blue[:material/progress_activity:]",
     "completed": ":green[:material/check_circle:]",
     "failed": ":red[:material/error:]",
     "cancelled": ":orange[:material/stop_circle:]",
     "skipped": ":gray[:material/skip_next:]",
+}
+
+
+STAGE_NAME = {
+    RetrievalStage.REWRITE: "rewrite the question",
+    RetrievalStage.MULTI_QUERY: "more wordings",
+    RetrievalStage.HYDE: "invented passage (HyDE)",
+    RetrievalStage.DECOMPOSE: "split the question",
+    RetrievalStage.DENSE: "by meaning (vectors)",
+    RetrievalStage.BM25: "by keywords (BM25)",
+    RetrievalStage.RRF: "merge the lists (RRF)",
+    RetrievalStage.RERANK: "rerank",
+    RetrievalStage.GRADE: "grade the results",
+    RetrievalStage.TOP_K: "how many to keep",
+    RetrievalStage.COMPRESS: "shorten the passages",
 }
 
 
@@ -32,7 +49,7 @@ def latest_per_span(events: Sequence[Event]) -> list[Event]:
     return list(latest.values())
 
 
-def _plain(text: str) -> str:
+def plain(text: str) -> str:
     """Stop recorded text from being read as Markdown."""
     for char in "\\`*_[]<>#|:$~":
         text = text.replace(char, "\\" + char)
@@ -50,12 +67,14 @@ def describe(event: Event) -> tuple[str, str]:
             if event.output_tokens:
                 parts.append(f"{event.output_tokens} out")
             if event.time_to_first_token_ms is not None:
-                parts.append(f"first words after {_duration(event.time_to_first_token_ms)}")
+                parts.append(f"first words after {milliseconds(event.time_to_first_token_ms)}")
             if event.stop_reason in ("max_tokens", "length"):
                 parts.append("reply cut off at the output limit")
             if event.stop_reason == "refusal":
                 parts.append("the model declined to answer")
             return f"Model call ({event.model.partition(':')[2]})", ", ".join(parts)
+        case RetrievalEvent():
+            return f"Search: {STAGE_NAME[event.stage]}", event.explanation
         case CheckpointEvent():
             noun = "message" if event.message_count == 1 else "messages"
             return "Memory saved", f"{event.message_count} {noun} in short-term memory"
@@ -68,7 +87,7 @@ def describe(event: Event) -> tuple[str, str]:
     raise ValueError(f"no timeline text for {event.kind}")
 
 
-def _duration(ms: float) -> str:
+def milliseconds(ms: float) -> str:
     return f"{ms:.0f} ms" if ms < 1000 else f"{ms / 1000:.1f} s"
 
 
@@ -81,6 +100,6 @@ def render_timeline(events: Sequence[Event]) -> None:
         title, detail = describe(event)
         took = "running" if event.status == "started" else ""
         if event.duration_ms is not None:
-            took = _duration(event.duration_ms)
+            took = milliseconds(event.duration_ms)
         suffix = f" :gray[{took}]" if took else ""
-        st.markdown(f"{_STATUS_ICON[event.status]} **{_plain(title)}**{suffix}  \n{_plain(detail)}")
+        st.markdown(f"{STATUS_ICON[event.status]} **{plain(title)}**{suffix}  \n{plain(detail)}")

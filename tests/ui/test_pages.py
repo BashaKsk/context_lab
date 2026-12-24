@@ -4,6 +4,8 @@ from types import SimpleNamespace
 import pytest
 from streamlit.testing.v1 import AppTest
 
+from src.ui.components.chat import without_images
+
 ROOT = Path(__file__).parents[2]
 DETAIL_PAGES = sorted(path.name for path in (ROOT / "pages").glob("*.py") if path.name != "workspace.py")
 SESSION = "contextlab_session"
@@ -67,10 +69,10 @@ def test_a_run_survives_a_page_change(app):
 
 
 def test_choosing_a_model_without_a_key_names_the_variable(app):
-    app.selectbox[0].select("anthropic:claude-opus-5-6").run()
-    assert "ANTHROPIC_API_KEY" in app.warning[0].value
+    app.selectbox[0].select("deepseek:deepseek-flash").run()
+    assert "DEEPSEEK_API_KEY" in app.warning[0].value
     app.chat_input[0].set_value("hello").run()
-    assert "ANTHROPIC_API_KEY" in app.error[0].value
+    assert "DEEPSEEK_API_KEY" in app.error[0].value
     assert not app.exception
 
 
@@ -81,3 +83,29 @@ def test_two_windows_are_separate(app):
     other.run()
     assert "only in the first window" not in text(other)
     assert app.session_state[SESSION].session_id != other.session_state[SESSION].session_id
+
+
+def test_sample_documents_can_be_added_and_searched(app):
+    app.button(key="sample_workspace").click().run()
+    assert not app.exception
+    assert len(app.session_state[SESSION].knowledge.corpus.documents) == 5
+    app.chat_input[0].set_value("Why does removing a document rebuild the HNSW index?").run()
+    finish_run(app)
+    assert "passages sent were cited" in text(app)
+    app.switch_page("pages/knowledge_base.py").run()
+    assert not app.exception
+    app.text_input[0].set_value("recursion limit")
+    next(button for button in app.button if button.label == "Search").click().run()
+    assert not app.exception
+    assert "The passages" in text(app)
+
+
+def test_models_are_offered_but_not_downloaded(app):
+    app.switch_page("pages/knowledge_base.py").run()
+    assert any(button.label == "Download 147 MB" for button in app.button)
+
+
+def test_images_in_replies_are_not_loaded():
+    assert (
+        without_images("a ![x](https://example.com/?q=chat) b") == r"a \![x](https://example.com/?q=chat) b"
+    )

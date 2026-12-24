@@ -1,12 +1,15 @@
 import json
 
 import pytest
+from langchain_core.messages import HumanMessage
 
 from src.config.models import DemoChatModel, ModelConfigError
 from src.config.settings import Settings
 from src.events.models import ModelCallEvent
 from src.graphs.runner import RunInProgress
 from src.graphs.session import SessionContext
+from src.rag.evidence import check_citations
+from src.rag.ingestion import parse_document
 from src.ui.visualizations.system_map import map_states
 
 MODEL = "demo:offline"
@@ -14,7 +17,7 @@ MODEL = "demo:offline"
 
 def session_with(settings, model=None):
     session = SessionContext.create(settings)
-    session.runs._model_factory = lambda name, settings: model or DemoChatModel(delay_s=0)
+    session.runs._model_factory = lambda name, settings, **options: model or DemoChatModel(delay_s=0)
     return session
 
 
@@ -125,8 +128,8 @@ def test_failure_is_explained_without_provider_text(settings, caplog):
 
 def test_missing_key_stops_before_a_run_starts(settings):
     session = SessionContext.create(settings)
-    with pytest.raises(ModelConfigError, match="ANTHROPIC_API_KEY"):
-        ask(session, settings, model_name="anthropic:claude-opus-5-6")
+    with pytest.raises(ModelConfigError, match="DEEPSEEK_API_KEY"):
+        ask(session, settings, model_name="deepseek:deepseek-flash")
     assert session.runs.runs(session.conversation_id) == []
 
 
@@ -156,3 +159,64 @@ def test_sessions_share_nothing(settings):
     assert second.runs.runs(first.conversation_id) == []
     assert second.runs.saved_messages(first.conversation_id) == []
     assert second.snapshots.get(model_call(first, run).context.snapshot_id) is None
+
+
+DOCUMENT = "# Refunds\n\nRefunds take five days.\n\n# Shipping\n\nWe ship worldwide."
+
+
+def ask_documents(session, settings, question, **options):
+    session.knowledge.add([parse_document("handbook.md", DOCUMENT.encode())])
+    run = session.runs.start(
+        question,
+        conversation_id=session.conversation_id,
+        model_name=MODEL,
+        settings=settings,
+        corpus=session.knowledge.corpus,
+        search=options.get("search", session.search),
+    )
+    session.runs.wait(20)
+    return run
+
+
+def test_documents_are_searched_and_cited(settings):
+    session = session_with(settings)
+    run = ask_documents(session, settings, "how long do refunds take")
+    assert run.status == "completed"
+    assert check_citations(run.text, {source.id for source in run.sources}) == (["S1"], [])
+    assert "five days" in run.sources[0].found.text
+    blocks = model_call(session, run).context.blocks
+    assert {block.trust for block in blocks if block.category == "retrieved_documents"} == {"untrusted"}
+    states = map_states(session.events.events(run.run_id))
+    assert states["bm25"].state == "completed"
+    assert states["dense"].state == "skipped" and "not downloaded" in states["dense"].detail
+    assert states["vector_index"].state == "ready"
+
+
+def test_old_sources_are_not_sent_again(settings):
+    session = session_with(settings)
+    ask_documents(session, settings, "refunds")
+    follow_up = ask_documents(session, settings, "hello again", search=None)
+    assert follow_up.sources == ()
+    text = " ".join(block.label for block in model_call(session, follow_up).context.blocks)
+    assert "S1" not in text
+    assert "<source" not in " ".join(m.text for m in session.runs.saved_messages(session.conversation_id))
+
+
+def test_finding_nothing_is_said_to_the_model(settings):
+    session = session_with(settings)
+    run = ask_documents(session, settings, "zebra")
+    system = session.snapshots.get(model_call(session, run).context.snapshot_id)[0]
+    assert run.sources == ()
+    assert "found nothing" in system.content
+
+
+def test_helper_replies_never_appear_in_the_chat(settings, monkeypatch):
+    def leaky(self, question, history=()):
+        list(DemoChatModel(delay_s=0).stream([HumanMessage("helper call")]))
+        return []
+
+    monkeypatch.setattr("src.graphs.chat.RetrievalPipeline.run", leaky)
+    session = session_with(settings)
+    run = ask_documents(session, settings, "refunds")
+    assert run.text.count("scripted reply") == 1
+    assert "helper call" not in run.text

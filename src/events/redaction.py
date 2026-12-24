@@ -44,7 +44,8 @@ _CARD = re.compile(r"(?<![\w-])\d(?:[ -]?\d){12,18}(?![\w-])")
 _ID_FIELDS = frozenset(
     {
         "kind", "event_id", "timestamp", "run_id", "session_id", "task_id", "span_id", "parent_span_id",
-        "dedupe_key", "namespace", "status", "snapshot_id", "block_id", "category", "method", "trust",
+        "dedupe_key", "namespace", "status", "snapshot_id", "block_id", "chunk_id",
+        "category", "method", "trust",
     }
 )  # fmt: skip
 

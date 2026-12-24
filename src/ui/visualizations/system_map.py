@@ -16,11 +16,13 @@ from src.events.models import (
     Event,
     ModelCallEvent,
     PatternName,
+    RetrievalEvent,
     RunEvent,
     ToolCallEvent,
 )
+from src.schemas.rag import RetrievalStage
 
-BUILT_PHASE = 1
+BUILT_PHASE = 2
 
 AGENTS_PAGE = "pages/agent_graph.py"
 RETRIEVAL_PAGE = "pages/knowledge_base.py"
@@ -52,6 +54,7 @@ class PlacedBox:
 class BoxState:
     state: State
     note: str = ""
+    detail: str = ""  # shown on hover
 
 
 QUESTION = Box("question", "Question", 1, "Your message starts a run.")
@@ -185,8 +188,13 @@ def boxes_for(event: Event) -> tuple[str, ...]:
             return ("question",) if event.status == "started" else ("answer",)
         case AgentEvent():
             return (STEP_BOX[event.step],)
-        case ModelCallEvent():
+        case ModelCallEvent(role="main"):
             return ("final_context", "model", STEP_BOX[event.step])
+        case ModelCallEvent():
+            return ("model",)
+        case RetrievalEvent():
+            uses_index = event.stage is RetrievalStage.DENSE and event.status != "skipped"
+            return (event.stage.value, "vector_index") if uses_index else (event.stage.value,)
         case CheckpointEvent():
             return ("short_term",)
         case ContextOperationEvent():
@@ -233,7 +241,9 @@ def map_states(events: Sequence[Event]) -> dict[str, BoxState]:
             # Receiving the question, or building the context for a call, is done once it starts.
             done = box_id in ("question", "final_context")
             states[box_id] = BoxState(
-                "completed" if done else event.status, _note(box_id, event, times.get(box_id, 0))
+                "completed" if done else event.status,
+                _note(box_id, event, times.get(box_id, 0)),
+                event.explanation if isinstance(event, RetrievalEvent) else "",
             )
     return states
 
@@ -281,6 +291,7 @@ def map_data(events: Sequence[Event]) -> dict:
                 "height": placed.height,
                 "state": states[placed.box.id].state,
                 "note": states[placed.box.id].note,
+                "detail": states[placed.box.id].detail,
             }
             for placed in BOXES
         ],

@@ -40,7 +40,6 @@ function build(map, data, open) {
     button.style.width = across(box.width);
     button.style.top = `${box.y}px`;
     button.style.height = `${box.height}px`;
-    button.title = `${box.help} Click for details.`;
     const label = document.createElement("span");
     label.textContent = box.label;
     button.append(label, document.createElement("small"));
@@ -56,5 +55,6 @@ export default function ({ parentElement, data, setTriggerValue }) {
     const button = map.querySelector(`[data-id="${box.id}"]`);
     button.className = `box ${box.state}`;
     button.querySelector("small").textContent = box.note;
+    button.title = [box.help, box.detail, "Click for details."].filter(Boolean).join("\n");
   }
 }

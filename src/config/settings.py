@@ -2,6 +2,7 @@
 
 import os
 from pathlib import Path
+from typing import Literal
 
 from pydantic import Field, SecretStr
 from pydantic_settings import BaseSettings, SettingsConfigDict
@@ -19,17 +20,20 @@ class Settings(BaseSettings):
         populate_by_name=True,
     )
 
-    main_model: str = "anthropic:claude-opus-5-6"
-    utility_model: str = "anthropic:claude-haiku-5-5"
+    main_model: str = "deepseek:deepseek-flash"
+    utility_model: str = "deepseek:deepseek-flash"
+    thinking: Literal["none", "low", "high", "max"] = "low"
 
-    anthropic_api_key: SecretStr | None = Field(default=None, validation_alias="ANTHROPIC_API_KEY")
-    openai_api_key: SecretStr | None = Field(default=None, validation_alias="OPENAI_API_KEY")
     deepseek_api_key: SecretStr | None = Field(default=None, validation_alias="DEEPSEEK_API_KEY")
+    openai_api_key: SecretStr | None = Field(default=None, validation_alias="OPENAI_API_KEY")
     langsmith_api_key: SecretStr | None = Field(default=None, validation_alias="LANGSMITH_API_KEY")
     langsmith_tracing: bool = Field(default=False, validation_alias="LANGSMITH_TRACING")
 
     max_output_tokens: int = Field(default=16_000, ge=256)
     request_timeout_s: float = Field(default=120, gt=0)
+    model_folder: Path = Path("~/.cache/contextlab")
+    max_upload_mb: int = Field(default=50, ge=1)
+    max_chunks: int = Field(default=5_000, ge=100)
     max_events: int = Field(default=5_000, ge=100)
     max_snapshots: int = Field(default=200, ge=10)
     poll_interval_s: float = Field(default=0.4, ge=0.1, le=5)

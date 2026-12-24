@@ -9,8 +9,11 @@ from src.config.settings import Settings
 from src.events.log import EventLog
 from src.events.redaction import Redactor
 from src.events.snapshots import SnapshotStore
-from src.graphs.demo import build_demo_graph
+from src.graphs.chat import build_chat_graph
 from src.graphs.runner import RunManager
+from src.rag.knowledge import KnowledgeBase
+from src.rag.models import LocalModels
+from src.schemas.rag import ADVANCED, SearchSettings
 
 
 @dataclass
@@ -20,11 +23,14 @@ class SessionContext:
     events: EventLog
     snapshots: SnapshotStore
     checkpointer: InMemorySaver
+    knowledge: KnowledgeBase
     runs: RunManager
+    search: SearchSettings | None = ADVANCED
     conversation_id: str = field(default_factory=lambda: uuid4().hex[:8])
 
     @classmethod
-    def create(cls, settings: Settings) -> "SessionContext":
+    def create(cls, settings: Settings, local_models: LocalModels | None = None) -> "SessionContext":
+        local_models = local_models or LocalModels(settings.model_folder.expanduser())
         session_id = f"ses_{uuid4().hex}"
         redactor = Redactor(settings.secret_values(), redact_pii=settings.redact_pii)
         events = EventLog(redactor, settings.max_events)
@@ -36,11 +42,15 @@ class SessionContext:
             events=events,
             snapshots=snapshots,
             checkpointer=checkpointer,
+            knowledge=KnowledgeBase(
+                local_models, max_bytes=settings.max_upload_mb * 1_000_000, max_chunks=settings.max_chunks
+            ),
             runs=RunManager(
                 session_id=session_id,
-                graph=build_demo_graph(checkpointer),
+                graph=build_chat_graph(checkpointer),
                 events=events,
                 snapshots=snapshots,
+                local_models=local_models,
             ),
         )
 

@@ -3,16 +3,10 @@ from pathlib import Path
 from typing import get_args
 
 from src.events.models import EventBase, PatternName
+from src.schemas.rag import RetrievalStage
 from src.ui.visualizations import system_map as sm
 
 ROOT = Path(__file__).parents[2]
-
-
-def base(**fields):
-    return {
-        "run_id": "r", "session_id": "s", "agent_name": "a", "span_id": "sp", "dedupe_key": "k",
-        "step": "answer", **fields,
-    }  # fmt: skip
 
 
 def test_every_pattern_and_step_has_a_box():
@@ -20,6 +14,10 @@ def test_every_pattern_and_step_has_a_box():
     assert len(ids) == len(sm.BOXES)
     assert set(sm.PATTERN_BOX) == set(PatternName)
     assert {*sm.PATTERN_BOX.values(), *sm.STEP_BOX.values()} <= ids
+
+
+def test_every_search_stage_has_a_box():
+    assert {stage.value for stage in RetrievalStage} <= {placed.box.id for placed in sm.BOXES}
 
 
 def test_boxes_do_not_overlap_and_stay_inside_the_map():
@@ -40,7 +38,7 @@ def test_every_box_opens_a_page_that_exists():
 def test_nothing_lights_up_without_events():
     states = sm.map_states([])
     assert {state.state for state in states.values()} == {"ready", "later"}
-    assert states["rerank"] == sm.BoxState("later", "Phase 2")
+    assert states["prune"] == sm.BoxState("later", "Phase 3")
 
 
 def test_styles_cover_every_state():

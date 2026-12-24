@@ -4,9 +4,10 @@ from collections.abc import Callable
 
 import streamlit as st
 
-from src.config.models import DEMO_MODEL, ModelConfigError, missing_key
+from src.config.models import DEMO_MODEL, ModelConfigError, missing_key, model_choices
 from src.config.settings import Settings
 from src.graphs.session import SessionContext
+from src.ui.components.documents import documents_button
 from src.ui.state import select_model, selected_model
 
 WORKSPACE = "pages/workspace.py"
@@ -47,9 +48,9 @@ def _model_label(name: str) -> str:
 
 def top_bar(session: SessionContext, settings: Settings) -> None:
     busy = session.runs.active is not None
-    options = [DEMO_MODEL, *dict.fromkeys([settings.main_model, settings.utility_model])]
-    current = selected_model()
-    title, model, new, stop = st.columns([4, 4, 2, 2], vertical_alignment="center")
+    options = model_choices(settings)
+    current = selected_model(settings)
+    title, model, documents, new, stop = st.columns([3, 3, 3, 2, 2], vertical_alignment="center")
     title.markdown("### ContextLab")
     choice = model.selectbox(
         "Model",
@@ -60,6 +61,8 @@ def top_bar(session: SessionContext, settings: Settings) -> None:
         label_visibility="collapsed",
     )
     select_model(choice)
+    with documents:
+        documents_button(session)
     if new.button("New chat", icon=":material/add:", disabled=busy, width="stretch"):
         session.new_conversation()
         st.rerun()

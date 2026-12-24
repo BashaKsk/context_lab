@@ -6,9 +6,13 @@ from contextlib import contextmanager
 from typing import Any
 from uuid import uuid4
 
-from src.events.models import AgentEvent, CheckpointEvent, Event, EventBase
+from src.events.models import AgentEvent, Event, EventBase
 
 Sink = Callable[[Event], Any]
+
+
+class RunCancelled(Exception):
+    """Raised to stop at a safe point after the user cancels."""
 
 
 class Span:
@@ -85,6 +89,10 @@ class EventEmitter:
         span = Span(self, event_type, step, fields)
         try:
             yield span
+        except RunCancelled:
+            if not span.closed:
+                span.finish("cancelled")
+            raise
         except Exception as error:
             if not span.closed:
                 detail = {"error": type(error).__name__} if "error" in event_type.model_fields else {}
@@ -93,14 +101,9 @@ class EventEmitter:
         if not span.closed:
             span.finish()
 
-    def checkpoint(self, number: int, message_count: int) -> None:
-        self.emit(
-            CheckpointEvent,
-            f"checkpoint_{number}",
-            f"sp_{uuid4().hex[:12]}",
-            status="completed",
-            message_count=message_count,
-        )
+    def point(self, event_type: type[EventBase], step: str, *, status: str, **fields: Any) -> None:
+        """Something without a duration, such as a skipped step or a save."""
+        self.emit(event_type, step, f"sp_{uuid4().hex[:12]}", status=status, **fields)
 
     def agent_step(self, step: str, explanation: str):
         return self.span(AgentEvent, step, explanation=explanation)

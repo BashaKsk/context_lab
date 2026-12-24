@@ -28,7 +28,7 @@ def system_map() -> None:
 
 def chat() -> None:
     with st.container(height=PANEL_HEIGHT, autoscroll=True):
-        render_chat(session.runs.runs(session.conversation_id))
+        render_chat(session.runs.runs(session.conversation_id), session.redactor)
 
 
 def context() -> None:
@@ -56,8 +56,10 @@ def ask() -> None:
         session.runs.start(
             question,
             conversation_id=session.conversation_id,
-            model_name=selected_model(),
+            model_name=selected_model(settings),
             settings=settings,
+            corpus=session.knowledge.corpus,
+            search=session.search,
         )
     except (ModelConfigError, RunInProgress) as error:
         st.error(str(error))
