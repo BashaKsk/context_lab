@@ -178,7 +178,7 @@ def _spin(seconds: float) -> str:
     return f'<i class="spin" style="animation-delay:-{seconds % 1:.2f}s"></i>'
 
 
-def steps_html(events: Sequence[Event], started_at: datetime, seconds: float, *, is_open: bool) -> str:
+def steps_html(events: Sequence[Event], started_at: datetime, seconds: float) -> str:
     """Times count from the question, so the last one is how long the whole answer took."""
     found = steps(events)
     if not found:
@@ -194,7 +194,7 @@ def steps_html(events: Sequence[Event], started_at: datetime, seconds: float, *,
             rows.append(f'<div class="more">{escape(step.detail)}</div>')
     count = f"{len(found)} {'step' if len(found) == 1 else 'steps'}"
     return (
-        f'{_STYLE}<div class="steps"><details{" open" if is_open else ""}><summary><b>Agent steps</b>'
+        f'{_STYLE}<div class="steps"><details><summary><b>Agent steps</b>'
         f'<span class="soft">{count} · {seconds:.1f}s</span></summary>'
         f'<div class="list">{"".join(rows)}</div></details></div>'
     )

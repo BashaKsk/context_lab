@@ -28,6 +28,6 @@ def test_steps_name_the_work_and_what_still_runs():
 
 
 def test_step_text_cannot_add_markup():
-    html = steps_html(recorded(), datetime.now(UTC), 1.0, is_open=True)
+    html = steps_html(recorded(), datetime.now(UTC), 1.0)
     assert "<b>refunds</b>" not in html
-    assert steps_html([], datetime.now(UTC), 0, is_open=True) == ""
+    assert steps_html([], datetime.now(UTC), 0) == ""

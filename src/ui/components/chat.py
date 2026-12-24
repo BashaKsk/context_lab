@@ -30,10 +30,10 @@ def render_chat(session: SessionContext) -> None:
         with st.chat_message("user"):
             st.text(run.question)
         with st.chat_message("assistant"):
-            _render_answer(run, session.events.events(run.run_id), session.redactor, newest=run is runs[-1])
+            _render_answer(run, session.events.events(run.run_id), session.redactor)
 
 
-def _render_answer(run: Run, events: Sequence[Event], redactor: Redactor, *, newest: bool) -> None:
+def _render_answer(run: Run, events: Sequence[Event], redactor: Redactor) -> None:
     seconds = _seconds(run, events)
     if run.is_demo_model:
         st.caption("Offline demo model, not an AI")
@@ -48,7 +48,7 @@ def _render_answer(run: Run, events: Sequence[Event], redactor: Redactor, *, new
         st.error(run.error or "The run failed.")
     elif run.sources:
         render_sources(run, redactor)
-    if html := steps_html(events, run.started_at, seconds, is_open=newest):
+    if html := steps_html(events, run.started_at, seconds):
         st.html(html)
 
 
