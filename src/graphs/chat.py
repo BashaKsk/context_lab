@@ -40,6 +40,7 @@ from src.schemas.agents import Decision, Finding, TaskBrief
 from src.schemas.context import ContextBlock, ContextCategory
 
 ANSWER_NODE = "answer"
+LAST_NODE = "save_memory"
 AGENT = "supervisor"
 SPECIALISTS = ("knowledge", "coding", "research")
 CRITIC_ROUNDS = 2
@@ -562,7 +563,7 @@ def build_chat_graph(checkpointer: BaseCheckpointSaver) -> CompiledStateGraph:
     graph.add_node("gather", gather)
     graph.add_node("critic", critic)
     graph.add_node(ANSWER_NODE, answer)
-    graph.add_node("save_memory", save_memory)
+    graph.add_node(LAST_NODE, save_memory)
 
     graph.add_edge(START, "prepare")
     graph.add_edge("prepare", "load_memory")
@@ -573,6 +574,6 @@ def build_chat_graph(checkpointer: BaseCheckpointSaver) -> CompiledStateGraph:
         graph.add_edge(name, "gather")
     graph.add_conditional_edges("gather", next_step, [*SPECIALISTS, "critic"])
     graph.add_conditional_edges("critic", next_step, [*SPECIALISTS, ANSWER_NODE])
-    graph.add_edge(ANSWER_NODE, "save_memory")
-    graph.add_edge("save_memory", END)
+    graph.add_edge(ANSWER_NODE, LAST_NODE)
+    graph.add_edge(LAST_NODE, END)
     return graph.compile(checkpointer=checkpointer)

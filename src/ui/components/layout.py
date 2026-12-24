@@ -51,12 +51,6 @@ def detail_header(title: str, summary: str) -> None:
     st.caption(summary)
 
 
-def coming_in_phase(phase: int, items: list[str]) -> None:
-    with st.container(border=True):
-        st.markdown(f"**Arrives in Phase {phase}**")
-        st.markdown("\n".join(f"- {item}" for item in items))
-
-
 def _model_label(name: str) -> str:
     return "Offline demo, no AI" if name == DEMO_MODEL else name.partition(":")[2]
 

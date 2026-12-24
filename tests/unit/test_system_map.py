@@ -37,8 +37,7 @@ def test_every_box_opens_a_page_that_exists():
 
 def test_nothing_lights_up_without_events():
     states = sm.map_states([])
-    assert {state.state for state in states.values()} == {"ready", "later"}
-    assert states["prune"] == sm.BoxState("later", "Phase 3")
+    assert {state.state for state in states.values()} == {"ready"}
 
 
 def test_styles_cover_every_state():

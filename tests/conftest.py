@@ -5,7 +5,7 @@ import pytest
 from src.config.settings import Settings
 from src.rag.models import LocalModels
 
-KEY_VARIABLES = ["OPENAI_API_KEY", "DEEPSEEK_API_KEY", "LANGSMITH_API_KEY"]
+KEY_VARIABLES = ["OPENAI_API_KEY", "DEEPSEEK_API_KEY", "TAVILY_API_KEY", "LANGSMITH_API_KEY"]
 
 
 @pytest.fixture(autouse=True)

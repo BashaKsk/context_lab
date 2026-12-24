@@ -24,7 +24,7 @@ from src.events.log import EventLog
 from src.events.models import CheckpointEvent, RunEvent
 from src.events.snapshots import SnapshotStore
 from src.graphs.board import RunBoard
-from src.graphs.chat import ANSWER_NODE
+from src.graphs.chat import ANSWER_NODE, LAST_NODE
 from src.graphs.context import RoleModel, RunContext
 from src.memory.service import MemoryService
 from src.rag.evidence import Source
@@ -117,6 +117,11 @@ class RunManager:
         """Short-term memory: the messages LangGraph has saved for this chat."""
         config = {"configurable": {"thread_id": self._thread_id(conversation_id)}}
         return list(self._graph.get_state(config).values.get("messages", []))
+
+    def load_history(self, conversation_id: str, messages: Sequence[AnyMessage]) -> None:
+        """Start a chat as if these messages had already been exchanged. Used by the evaluation."""
+        config = {"configurable": {"thread_id": self._thread_id(conversation_id)}}
+        self._graph.update_state(config, {"messages": list(messages)}, as_node=LAST_NODE)
 
     def edges(self) -> list[tuple[str, str]]:
         """The compiled graph's own edges, for drawing."""

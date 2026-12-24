@@ -10,6 +10,7 @@ from src.graphs.runner import RunInProgress
 from src.graphs.session import SessionContext
 from src.rag.evidence import check_citations
 from src.rag.ingestion import parse_document
+from src.schemas.agents import RunOptions
 from src.ui.visualizations.system_map import map_states
 
 MODEL = "demo:offline"
@@ -21,9 +22,16 @@ def session_with(settings, model=None):
     return session
 
 
+PLAIN = RunOptions(memory=False)
+
+
 def ask(session, settings, question="hello", model_name=MODEL):
     run = session.runs.start(
-        question, conversation_id=session.conversation_id, model_name=model_name, settings=settings
+        question,
+        conversation_id=session.conversation_id,
+        model_name=model_name,
+        settings=settings,
+        options=PLAIN,
     )
     session.runs.wait(20)
     return run
@@ -38,13 +46,17 @@ def test_run_streams_a_reply_and_records_every_step(settings):
     run = ask(session, settings)
     assert run.status == "completed"
     assert "scripted reply" in run.text
-    steps = [(e.kind, e.step, e.status) for e in session.events.events(run.run_id) if e.kind != "checkpoint"]
+    hidden = ("checkpoint", "context_operation", "budget")
+    steps = [(e.kind, e.step, e.status) for e in session.events.events(run.run_id) if e.kind not in hidden]
     assert steps == [
         ("run", "run", "started"),
         ("agent", "prepare", "started"),
         ("agent", "prepare", "completed"),
+        ("agent", "load_memory", "skipped"),
+        ("routing", "after_load_memory", "completed"),
         ("model_call", "answer", "started"),
         ("model_call", "answer", "completed"),
+        ("agent", "save_memory", "skipped"),
         ("run", "run", "completed"),
     ]
 
@@ -55,6 +67,7 @@ def test_map_lights_up_only_what_ran(settings):
     done = {box for box, state in states.items() if state.state == "completed"}
     assert done == {
         "question", "assemble", "final_context", "model", "direct_answer", "short_term", "answer",
+        "budget",
     }  # fmt: skip
 
 
@@ -172,7 +185,7 @@ def ask_documents(session, settings, question, **options):
         model_name=MODEL,
         settings=settings,
         corpus=session.knowledge.corpus,
-        search=options.get("search", session.search),
+        options=RunOptions(mode="search", search=options.get("search", session.search), memory=False),
     )
     session.runs.wait(20)
     return run
