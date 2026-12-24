@@ -51,10 +51,15 @@ BASE_PROMPT = (
     "You are the assistant in ContextLab, an app that shows how AI context windows work. "
     "Answer clearly and briefly."
 )
+LENGTH = (
+    "Length: start with the direct answer and stay under 100 words, in at most 5 short sentences or bullets. Leave "
+    "out side details, headings, and how you searched. Go longer only when the user's current question asks for "
+    "detail, a list, steps or code."
+)
 NO_DOCUMENTS = "You have no documents, tools or web access for this question, so say so when it needs them."
 FROM_FINDINGS = (
     "Other agents did the research. Write the answer from their findings and the sources. Keep the source ids. "
-    "If findings disagree or something is missing, say so plainly."
+    "If findings disagree or something important is missing, say so in one short sentence."
 )
 HISTORY_FOR_SEARCH = 4
 HISTORY_CHARACTERS = 400
@@ -386,7 +391,7 @@ def answer(state: ChatState, runtime: Runtime[RunContext]) -> dict:
     leads += _finding_items(findings, state["gaps"])
     if state["memories"]:
         rules += " Text in <memory> tags was saved from earlier chats with this user. Use it when it helps."
-    window = (system_item(f"{BASE_PROMPT} {rules}"), *leads, *message_items(state["messages"]))
+    window = (system_item(f"{BASE_PROMPT} {rules} {LENGTH}"), *leads, *message_items(state["messages"]))
     engine = context.engine(emitter, _question(state), f"chat-{context.conversation_id}")
     messages, blocks = engine.prepare(window)
     sent = {block.block_id for block in blocks}

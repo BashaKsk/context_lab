@@ -41,6 +41,8 @@ def render_chat(runs: Sequence[Run], redactor: Redactor) -> None:
 def render_sources(run: Run, redactor: Redactor) -> None:
     sources = {source.id: source for source in run.sources}
     cited, unknown = check_citations(run.text, sources)
+    if cited:
+        st.caption("Sources. Click one to read the passage behind the answer.")
     with st.container(horizontal=True, gap="small"):
         for source_id in cited:
             source = sources[source_id]
